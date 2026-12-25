@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from typing import Any
 
-from sqlalchemy import Row, func, or_, select, text, tuple_
+from sqlalchemy import Row, func, insert, or_, select, text, tuple_, update
 
 from app.core.errors import UnprocessableError
 from app.modules.transactions.models import Transaction
@@ -53,6 +53,31 @@ BALANCES_SQL = text(
 
 class TransactionRepository(BaseRepository[Transaction]):
     model = Transaction
+
+    async def insert_many(self, rows: list[dict[str, Any]]) -> None:
+        """Bulk insert of fully stamped rows (sync columns included by the caller)."""
+        if rows:
+            await self.session.execute(insert(Transaction), rows)
+
+    async def lock_batch_ids(self, user_id: uuid.UUID, batch_id: uuid.UUID) -> list[uuid.UUID]:
+        result = await self.session.execute(
+            select(Transaction.id)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.import_batch_id == batch_id,
+                Transaction.deleted_at.is_(None),
+            )
+            .order_by(Transaction.import_row_number)
+            .with_for_update()
+        )
+        return list(result.scalars())
+
+    async def tombstone_many(self, rows: list[dict[str, Any]]) -> None:
+        """rows: {id, server_seq, deleted_at} for each transaction to soft-delete."""
+        if rows:
+            await self.session.execute(
+                update(Transaction).values(version=Transaction.version + 1), rows
+            )
 
     async def list_page(
         self,

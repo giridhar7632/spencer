@@ -20,6 +20,7 @@ from app.modules.accounts.router import settings_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.categories.router import router as categories_router
 from app.modules.health.router import router as health_router
+from app.modules.imports.router import router as imports_router
 from app.modules.income.router import router as income_router
 from app.modules.reports.router import router as reports_router
 from app.modules.transactions.router import balances_router
@@ -78,5 +79,6 @@ def create_app(
     api.include_router(transactions_router)
     api.include_router(analytics_router)
     api.include_router(reports_router)
+    api.include_router(imports_router)
     app.include_router(api)
     return app

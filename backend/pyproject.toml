@@ -14,6 +14,7 @@ dependencies = [
     "structlog>=24.4",
     "pyjwt[crypto]>=2.9",
     "httpx>=0.27",
+    "python-multipart>=0.0.18",  # file uploads (Notion import)
     # zoneinfo needs tz data on slim images (user timezones are validated against it).
     "tzdata>=2024.2",
 ]
@@ -68,7 +69,7 @@ markers = [
 # repositories or models. `core` and `shared` never import feature modules.
 [tool.importlinter]
 root_package = "app"
-include_external_packages = false
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "core and shared do not depend on feature modules"
@@ -167,6 +168,49 @@ source_modules = [
 forbidden_modules = ["app.modules.analytics", "app.modules.reports"]
 
 [[tool.importlinter.contracts]]
+name = "imports writes through other modules' services only"
+type = "forbidden"
+source_modules = ["app.modules.imports"]
+forbidden_modules = [
+    "app.modules.accounts.repository",
+    "app.modules.accounts.models",
+    "app.modules.categories.repository",
+    "app.modules.categories.models",
+    "app.modules.transactions.repository",
+    "app.modules.transactions.models",
+    "app.modules.trips.repository",
+    "app.modules.trips.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "nothing depends on the importer"
+type = "forbidden"
+source_modules = [
+    "app.modules.transactions",
+    "app.modules.accounts",
+    "app.modules.categories",
+    "app.modules.trips",
+    "app.modules.income",
+    "app.modules.analytics",
+    "app.modules.reports",
+]
+forbidden_modules = ["app.modules.imports"]
+
+[[tool.importlinter.contracts]]
+name = "the import planner and parsers stay pure"
+type = "forbidden"
+source_modules = [
+    "app.modules.imports.parsers",
+    "app.modules.imports.planner",
+    "app.modules.imports.summaries",
+    "app.modules.imports.csv_io",
+]
+forbidden_modules = ["sqlalchemy", "fastapi", "app.core.db"]
+# Direct imports only: they reuse pure constants (e.g. the ledger's amount limit).
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "feature modules are independent apart from declared service calls"
 type = "independence"
 modules = ["app.modules.categories", "app.modules.trips", "app.modules.accounts"]
@@ -180,6 +224,7 @@ containers = [
     "app.modules.trips",
     "app.modules.income",
     "app.modules.transactions",
+    "app.modules.imports",
     "app.modules.users",
 ]
 layers = ["router", "service", "repository", "models"]

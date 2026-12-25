@@ -127,6 +127,14 @@ class AccountService:
             return None
         return current.account_id
 
+    async def list_in_transaction(self, user_id: uuid.UUID) -> list[Account]:
+        """For other modules: every live account, archived ones included."""
+        return await self._accounts.list_all(user_id, include_archived=True)
+
+    async def defaults_in_transaction(self, user_id: uuid.UUID) -> dict[str, uuid.UUID]:
+        """For other modules: payment method -> default account."""
+        return {d.payment_method: d.account_id for d in await self._defaults.list_all(user_id)}
+
     # ---- payment-method defaults ----------------------------------------------------------
 
     async def list_defaults(self, user: CurrentUser) -> list[PaymentMethodDefault]:

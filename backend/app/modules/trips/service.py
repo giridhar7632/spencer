@@ -2,8 +2,10 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utcnow
 from app.core.db import user_transaction
 from app.core.errors import NotFoundError, UnprocessableError
+from app.core.ids import uuid7
 from app.modules.trips.domain import dates_are_ordered
 from app.modules.trips.models import Trip
 from app.modules.trips.repository import TripRepository
@@ -65,3 +67,19 @@ class TripService:
         if trip is None:
             raise TripNotFoundError()
         return trip
+
+    async def list_in_transaction(self, user_id: uuid.UUID) -> list[Trip]:
+        """For other modules (inside their transaction)."""
+        return await self._repo.list_all(user_id)
+
+    async def create_in_transaction(self, user_id: uuid.UUID, name: str) -> Trip:
+        trip = Trip(id=uuid7(), name=name[:80], start_on=None, end_on=None, notes=None)
+        return await self._repo.save(user_id, trip, is_new=True)
+
+    async def delete_if_unused_in_transaction(self, user_id: uuid.UUID, trip_id: uuid.UUID) -> bool:
+        trip = await self._repo.get(user_id, trip_id, lock=True)
+        if trip is None or await self._repo.is_in_use(user_id, trip_id):
+            return False
+        trip.deleted_at = utcnow()
+        await self._repo.save(user_id, trip, is_new=False)
+        return True

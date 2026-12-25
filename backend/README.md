@@ -34,4 +34,7 @@ The API connects as the restricted `app_rw` role; run migrations as the owner ro
 
 ```bash
 python -m app.cli seed-categories --user-id <users.id>   # the 13 defaults; Flat and Home inactive
+python -m app.cli import-notion --user-id <id> --file Expenses.csv [--categories-file Categories.csv]
+                                                        # preview only; add --commit to import
+python -m app.cli rollback-import --user-id <id> --batch-id <batch id>
 ```

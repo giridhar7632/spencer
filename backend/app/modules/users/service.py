@@ -5,7 +5,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import set_rls_context, user_transaction
-from app.core.errors import ForbiddenError
+from app.core.errors import ForbiddenError, NotFoundError
 from app.core.security import TokenClaims
 from app.modules.users.models import User
 from app.modules.users.repository import UserRepository
@@ -66,6 +66,14 @@ class UserService:
                 await set_rls_context(self._session, user_id=user.id)
                 user = await self._repo.update(user.id, {"email": claims.email})
             return CurrentUser.from_model(user)
+
+    async def get_current(self, user_id: uuid.UUID) -> CurrentUser:
+        """Load a user by id (admin CLI). Raises NotFoundError for unknown or deleted users."""
+        async with user_transaction(self._session, user_id):
+            user = await self._repo.get_by_id(user_id)
+        if user is None or user.deleted_at is not None:
+            raise NotFoundError("User not found")
+        return CurrentUser.from_model(user)
 
     async def update_profile(self, current: CurrentUser, request: UpdateMeRequest) -> CurrentUser:
         changes = {name: getattr(request, name) for name in request.model_fields_set}

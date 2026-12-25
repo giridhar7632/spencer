@@ -11,6 +11,7 @@ from app.modules.accounts.service import AccountService
 from app.modules.categories.service import CategoryService
 from app.modules.income.service import IncomeSourceService
 from app.modules.transactions.domain import (
+    ImportedTransaction,
     InvestmentAccountRequiredError,
     LedgerShape,
     RefundExceedsOriginalError,
@@ -34,6 +35,7 @@ from app.modules.transactions.schemas import (
 )
 from app.modules.trips.service import TripService
 from app.modules.users.service import CurrentUser
+from app.shared.change_recorder import ChangeRecorder
 
 # Every field a client controls. `source` is set once at creation; `status` by the server.
 LEDGER_FIELDS = (
@@ -171,6 +173,67 @@ class TransactionService:
     ) -> tuple[Transaction, bool]:
         values = body.model_dump() | {"refund_of_transaction_id": original_id}
         return await self.put(user, refund_id, _as_transaction("REFUND", values))
+
+    # ---- imports (called by the imports module inside its transaction) --------------------
+
+    async def insert_imported_in_transaction(
+        self, user_id: uuid.UUID, rows: list[ImportedTransaction]
+    ) -> None:
+        """Bulk insert of historical rows. One sequence range is reserved for all of them, so
+        they reach the phone on the next pull like any other change."""
+        if not rows:
+            return
+        last = await ChangeRecorder(self._session).next_seq(user_id, len(rows))
+        first = last - len(rows) + 1
+        now = utcnow()
+        await self._repo.insert_many(
+            [
+                {
+                    "id": r.id,
+                    "user_id": user_id,
+                    "version": 1,
+                    "server_seq": first + i,
+                    "client_updated_at": now,
+                    "created_at": r.created_at or now,
+                    "updated_at": now,
+                    "type": r.type,
+                    "status": "POSTED",
+                    "amount_paise": r.amount_paise,
+                    "currency": "INR",
+                    "occurred_on": r.occurred_on,
+                    "description": r.description,
+                    "notes": r.notes,
+                    "category_id": r.category_id,
+                    "payment_method": r.payment_method,
+                    "from_account_id": r.from_account_id,
+                    "to_account_id": r.to_account_id,
+                    "trip_id": r.trip_id,
+                    "source": "NOTION_IMPORT",
+                    "import_batch_id": r.import_batch_id,
+                    "import_row_number": r.import_row_number,
+                }
+                for i, r in enumerate(rows)
+            ]
+        )
+
+    async def tombstone_import_batch_in_transaction(
+        self, user_id: uuid.UUID, batch_id: uuid.UUID
+    ) -> int:
+        """Soft-delete every live transaction of an import batch, each with a new sequence
+        number so the deletions sync. Returns how many were deleted."""
+        ids = await self._repo.lock_batch_ids(user_id, batch_id)
+        if not ids:
+            return 0
+        last = await ChangeRecorder(self._session).next_seq(user_id, len(ids))
+        first = last - len(ids) + 1
+        now = utcnow()
+        await self._repo.tombstone_many(
+            [
+                {"id": tx_id, "server_seq": first + i, "deleted_at": now, "updated_at": now}
+                for i, tx_id in enumerate(ids)
+            ]
+        )
+        return len(ids)
 
     # ---- rules ---------------------------------------------------------------------------
 

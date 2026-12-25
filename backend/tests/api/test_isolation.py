@@ -32,6 +32,7 @@ class Victim:
     trip: str
     income_source: str
     transaction: str
+    import_batch: str
 
 
 async def make_victim(api: httpx.AsyncClient, bob: dict[str, str]) -> Victim:
@@ -60,7 +61,19 @@ async def make_victim(api: httpx.AsyncClient, bob: dict[str, str]) -> Victim:
             },
         )
     ).json()
-    return Victim(acct["id"], cat["id"], trip["id"], src["id"], tx["id"])
+    csv = (
+        'Date,Name,Category,Amount,Payment Method\n"August 3, 2025",bob secret,Food,₹450.00,UPI\n'
+    ).encode()
+    batch = (
+        await api.post("/api/v1/imports", headers=bob, files={"file": ("b.csv", csv, "text/csv")})
+    ).json()
+    await api.put(
+        f"/api/v1/imports/{batch['id']}/mapping",
+        headers=bob,
+        json={"mapping": batch["column_mapping"], "options": batch["options"]},
+    )
+    await api.post(f"/api/v1/imports/{batch['id']}/validate", headers=bob)
+    return Victim(acct["id"], cat["id"], trip["id"], src["id"], tx["id"], batch["id"])
 
 
 def expense_using(v: Victim, **kw: str) -> dict[str, Any]:
@@ -342,6 +355,78 @@ CASES += [
     )
 ]
 
+IMPORTS = "/api/v1/imports"
+ALICE_CSV = b'Date,Name,Amount\n"August 3, 2025",tea,20\n'
+CASES += [
+    case("GET", IMPORTS, lambda c, h, v: c.get(IMPORTS, headers=h), 200, leak=True),
+    # Uploading only ever creates the caller's own batch.
+    case(
+        "POST",
+        IMPORTS,
+        lambda c, h, v: c.post(
+            IMPORTS, headers=h, files={"file": ("a.csv", ALICE_CSV, "text/csv")}
+        ),
+        201,
+    ),
+    case(
+        "GET",
+        IMPORTS + "/{batch_id}",
+        lambda c, h, v: c.get(f"{IMPORTS}/{v.import_batch}", headers=h),
+        404,
+    ),
+    case(
+        "PUT",
+        IMPORTS + "/{batch_id}/mapping",
+        lambda c, h, v: c.put(
+            f"{IMPORTS}/{v.import_batch}/mapping",
+            headers=h,
+            json={
+                "mapping": {"occurred_on": "Date", "description": "Name", "amount": "Amount"},
+                "options": {},
+            },
+        ),
+        404,
+    ),
+    case(
+        "POST",
+        IMPORTS + "/{batch_id}/validate",
+        lambda c, h, v: c.post(f"{IMPORTS}/{v.import_batch}/validate", headers=h),
+        404,
+    ),
+    case(
+        "GET",
+        IMPORTS + "/{batch_id}/rows",
+        lambda c, h, v: c.get(f"{IMPORTS}/{v.import_batch}/rows", headers=h),
+        404,
+    ),
+    case(
+        "PATCH",
+        IMPORTS + "/{batch_id}/rows/{row_number}",
+        lambda c, h, v: c.patch(
+            f"{IMPORTS}/{v.import_batch}/rows/1", headers=h, json={"included": False}
+        ),
+        404,
+    ),
+    case(
+        "POST",
+        IMPORTS + "/{batch_id}/commit",
+        lambda c, h, v: c.post(f"{IMPORTS}/{v.import_batch}/commit", headers=h),
+        404,
+    ),
+    case(
+        "POST",
+        IMPORTS + "/{batch_id}/rollback",
+        lambda c, h, v: c.post(f"{IMPORTS}/{v.import_batch}/rollback", headers=h),
+        404,
+    ),
+    case(
+        "GET",
+        IMPORTS + "/{batch_id}/export",
+        lambda c, h, v: c.get(f"{IMPORTS}/{v.import_batch}/export", headers=h),
+        404,
+    ),
+]
+
 EXTRA_CASES: list[Case] = [
     # Reusing bob's transaction id for alice's own write collides instead of overwriting.
     case(
@@ -418,7 +503,8 @@ async def test_alice_cannot_reach_bobs_data(
 
 def bob_names_absent(text: str) -> bool:
     # Error bodies must not echo bob's record contents.
-    return all(name not in text for name in ("HDFC Savings", "Goa", "Salary", "bob lunch"))
+    names = ("HDFC Savings", "Goa", "Salary", "bob lunch", "bob secret")
+    return all(name not in text for name in names)
 
 
 async def snapshot(conn: asyncpg.Connection) -> list[tuple[Any, ...]]:
@@ -441,4 +527,19 @@ async def snapshot(conn: asyncpg.Connection) -> list[tuple[Any, ...]]:
                 "WHERE u.auth_subject = 'sub-bob' ORDER BY t.id"
             )
         ]
+    rows += [
+        ("import_batches", *r.values())
+        for r in await conn.fetch(
+            "SELECT b.id, b.status, b.updated_at FROM app.import_batches b "
+            "JOIN app.users u ON u.id = b.user_id WHERE u.auth_subject = 'sub-bob' ORDER BY 1"
+        )
+    ]
+    rows += [
+        ("import_rows", *r.values())
+        for r in await conn.fetch(
+            "SELECT r.batch_id, r.row_number, r.status, r.included, r.transaction_id "
+            "FROM app.import_rows r JOIN app.users u ON u.id = r.user_id "
+            "WHERE u.auth_subject = 'sub-bob' ORDER BY 1, 2"
+        )
+    ]
     return rows

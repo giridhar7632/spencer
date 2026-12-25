@@ -17,6 +17,7 @@ as spending exactly once: when it is made.
 
 import uuid
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Literal
 
 from app.core.errors import ConflictError, UnprocessableError
@@ -83,6 +84,26 @@ class RefundExceedsOriginalError(UnprocessableError):
 class TransactionHasRefundsError(ConflictError):
     code = "TRANSACTION_HAS_REFUNDS"
     title = "The expense has refunds; change or delete them first"
+
+
+@dataclass(frozen=True, slots=True)
+class ImportedTransaction:
+    """One historical row from an import, already validated by the importer."""
+
+    id: uuid.UUID
+    type: str  # EXPENSE or INVESTMENT
+    amount_paise: int
+    occurred_on: date
+    description: str
+    notes: str | None
+    category_id: uuid.UUID | None
+    payment_method: str | None
+    from_account_id: uuid.UUID | None
+    to_account_id: uuid.UUID | None
+    trip_id: uuid.UUID | None
+    created_at: datetime | None  # Notion's "Created"; None means "now"
+    import_batch_id: uuid.UUID
+    import_row_number: int
 
 
 @dataclass(frozen=True, slots=True)

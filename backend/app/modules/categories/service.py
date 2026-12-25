@@ -99,6 +99,38 @@ class CategoryService:
                 created += 1
         return created, skipped
 
+    async def list_in_transaction(self, user_id: uuid.UUID) -> list[Category]:
+        """For other modules: every live category, including inactive ones."""
+        return await self._repo.list_all(user_id, include_inactive=True)
+
+    async def create_in_transaction(
+        self,
+        user_id: uuid.UUID,
+        *,
+        name: str,
+        kind: str,
+        is_active: bool,
+        notion_page_id: str | None = None,
+    ) -> Category:
+        category = Category(
+            id=uuid7(),
+            name=name[:60],
+            kind=kind,
+            is_active=is_active,
+            notion_page_id=notion_page_id,
+        )
+        return await self._repo.save(user_id, category, is_new=True)
+
+    async def delete_if_unused_in_transaction(
+        self, user_id: uuid.UUID, category_id: uuid.UUID
+    ) -> bool:
+        category = await self._repo.get(user_id, category_id, lock=True)
+        if category is None or await self._repo.is_in_use(user_id, category_id):
+            return False
+        category.deleted_at = utcnow()
+        await self._repo.save(user_id, category, is_new=False)
+        return True
+
     async def ensure_exists(self, user_id: uuid.UUID, category_id: uuid.UUID) -> Category:
         """For other modules (inside their transaction). Inactive categories are still valid:
         they stay usable for history, imports and edits; pickers just hide them."""

@@ -18,6 +18,10 @@ class UserRepository:
         result = await self._session.execute(select(User).where(User.auth_subject == auth_subject))
         return result.scalar_one_or_none()
 
+    async def get_by_id(self, user_id: uuid.UUID) -> User | None:
+        result = await self._session.execute(select(User).where(User.id == user_id))
+        return result.scalar_one_or_none()
+
     async def insert_if_absent(self, auth_subject: str, email: str | None) -> User | None:
         """Race-safe create. Returns None if a concurrent request created the user first."""
         stmt = (
