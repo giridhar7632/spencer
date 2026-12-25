@@ -1,7 +1,8 @@
 import os
 import shutil
 import tempfile
-from collections.abc import AsyncIterator, Iterator
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from pathlib import Path
 
 import asyncpg
@@ -15,6 +16,7 @@ from app.core.security import TokenVerifier
 from app.main import create_app
 from tests import db_helpers
 from tests.jwt_factory import JwtFactory
+from tests.ledger_setup import Ledger
 
 DEFAULT_TEST_DB = "postgresql+asyncpg://spencer:spencer@localhost:5432/spencer"
 # A port nothing listens on, for "database down" scenarios.
@@ -154,3 +156,41 @@ async def api_app(app_rw_url: str, jwt_factory: JwtFactory) -> AsyncIterator[Fas
 
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+async def api(api_app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    async with client_for(api_app) as client:
+        yield client
+
+
+@pytest.fixture
+def as_user(jwt_factory: JwtFactory) -> Callable[[str], dict[str, str]]:
+    """Auth headers for a named test user (created on first request via JIT provisioning)."""
+
+    def headers(name: str = "alice") -> dict[str, str]:
+        return bearer(jwt_factory.token(f"sub-{name}", email=f"{name}@example.com"))
+
+    return headers
+
+
+@pytest.fixture
+async def make_user(admin_conn: asyncpg.Connection) -> Callable[[str], Awaitable[uuid.UUID]]:
+    """Insert a user plus sync state directly (no HTTP), for DB-level tests."""
+
+    async def create(subject: str = "sub-x") -> uuid.UUID:
+        user_id = uuid.uuid4()
+        await admin_conn.execute(
+            "INSERT INTO app.users (id, auth_subject) VALUES ($1, $2)", user_id, subject
+        )
+        await admin_conn.execute("INSERT INTO app.user_sync_state (user_id) VALUES ($1)", user_id)
+        return user_id
+
+    return create
+
+
+@pytest.fixture
+async def ledger(api: httpx.AsyncClient, as_user: Callable[[str], dict[str, str]]) -> Ledger:
+    from tests.ledger_setup import make_ledger
+
+    return await make_ledger(api, as_user("alice"))

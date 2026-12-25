@@ -47,6 +47,8 @@ jobs:
         run: uv run ruff check . && uv run ruff format --check .
       - name: Types
         run: uv run mypy
+      - name: Module boundaries
+        run: uv run lint-imports
       - name: Tests (includes alembic upgrade/downgrade/check against Postgres)
         run: uv run pytest -q
 

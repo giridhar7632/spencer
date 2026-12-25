@@ -46,6 +46,26 @@ class UnauthorizedError(AppError):
     headers: ClassVar[dict[str, str]] = {"WWW-Authenticate": "Bearer"}
 
 
+class UnprocessableError(AppError):
+    """Well-formed request that breaks a business rule. Subclasses carry specific codes."""
+
+    status_code = 422
+    code = "UNPROCESSABLE"
+    title = "Request breaks a business rule"
+
+
+class DuplicateNameError(ConflictError):
+    """Name already used by another live record. Sync uses `existing_id` to remap local ids."""
+
+    code = "DUPLICATE_NAME"
+    title = "Name already in use"
+
+
+class IdInUseError(ConflictError):
+    code = "ID_IN_USE"
+    title = "Id is already used by another record"
+
+
 class ForbiddenError(AppError):
     status_code = 403
     code = "FORBIDDEN"

@@ -1,5 +1,8 @@
 """${message}
 
+Name CHECK constraints with op.f("ck_<table>_<name>"): without op.f the naming
+convention in app/core/db.py prefixes the name a second time.
+
 Revision ID: ${up_revision}
 Revises: ${down_revision | comma,n}
 Create Date: ${create_date}

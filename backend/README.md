@@ -9,7 +9,7 @@ pip install uv
 export UV_CACHE_DIR="$PWD/.venv/.uv-cache"   # keep uv's cache inside the venv
 uv sync --active --inexact                    # app + dev deps (incl. embedded Postgres for tests)
 
-ruff check . && ruff format --check . && mypy
+ruff check . && ruff format --check . && mypy && lint-imports
 pytest                                        # starts a throwaway Postgres automatically
 ```
 
@@ -29,3 +29,9 @@ Or with Docker: `docker compose up --build` from the repo root.
 `SUPABASE_URL` selects the project whose tokens are accepted. The issuer and JWKS URL derive from it.
 The API connects as the restricted `app_rw` role; run migrations as the owner role. See
 `docs/adr/0001-tooling-and-versions.md` for the details and the Supabase one-time role setup.
+
+## Admin commands
+
+```bash
+python -m app.cli seed-categories --user-id <users.id>   # the 13 defaults; Flat and Home inactive
+```

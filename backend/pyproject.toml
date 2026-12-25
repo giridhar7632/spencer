@@ -63,3 +63,88 @@ testpaths = ["tests"]
 markers = [
     "integration: needs a real Postgres (set DATABASE_URL; CI sets REQUIRE_DB=1)",
 ]
+
+# Module boundaries (plan section 4): modules call each other's *services*, never each other's
+# repositories or models. `core` and `shared` never import feature modules.
+[tool.importlinter]
+root_package = "app"
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "core and shared do not depend on feature modules"
+type = "forbidden"
+source_modules = ["app.core", "app.shared"]
+forbidden_modules = ["app.modules"]
+
+[[tool.importlinter.contracts]]
+name = "modules use other modules only through their service (or deps for auth)"
+type = "forbidden"
+source_modules = [
+    "app.modules.accounts",
+    "app.modules.categories",
+    "app.modules.trips",
+    "app.modules.income",
+    "app.modules.health",
+]
+forbidden_modules = [
+    "app.modules.users.repository",
+    "app.modules.users.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "income uses accounts only through AccountService"
+type = "forbidden"
+source_modules = ["app.modules.income"]
+forbidden_modules = [
+    "app.modules.accounts.repository",
+    "app.modules.accounts.models",
+    "app.modules.accounts.router",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "transactions uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.transactions"]
+forbidden_modules = [
+    "app.modules.accounts.repository",
+    "app.modules.accounts.models",
+    "app.modules.categories.repository",
+    "app.modules.categories.models",
+    "app.modules.trips.repository",
+    "app.modules.trips.models",
+    "app.modules.income.repository",
+    "app.modules.income.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "reference-data modules never depend on the ledger"
+type = "forbidden"
+source_modules = [
+    "app.modules.accounts",
+    "app.modules.categories",
+    "app.modules.trips",
+    "app.modules.income",
+]
+forbidden_modules = ["app.modules.transactions"]
+
+[[tool.importlinter.contracts]]
+name = "feature modules are independent apart from declared service calls"
+type = "independence"
+modules = ["app.modules.categories", "app.modules.trips", "app.modules.accounts"]
+
+[[tool.importlinter.contracts]]
+name = "layers inside a module"
+type = "layers"
+containers = [
+    "app.modules.accounts",
+    "app.modules.categories",
+    "app.modules.trips",
+    "app.modules.income",
+    "app.modules.transactions",
+    "app.modules.users",
+]
+layers = ["router", "service", "repository", "models"]
+exhaustive = false

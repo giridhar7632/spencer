@@ -1,0 +1,412 @@
+"""User A must never read or change user B's data, through any route.
+
+`CASES` must cover every authenticated route the app registers; `test_every_route_has_a_case`
+fails when a new route is added without one, so this file grows with each task.
+"""
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+import asyncpg
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from tests.helpers import account, category, new_id
+
+pytestmark = pytest.mark.integration
+
+Headers = Callable[[str], dict[str, str]]
+PUBLIC_ROUTES = {("GET", "/api/v1/health/live"), ("GET", "/api/v1/health/ready")}
+# Routes that only ever act on the caller's own data (no id from the client).
+SELF_ROUTES = {("GET", "/api/v1/me"), ("PATCH", "/api/v1/me")}
+
+
+@dataclass(frozen=True)
+class Victim:
+    """Records owned by bob that alice will try to reach."""
+
+    account: str
+    category: str
+    trip: str
+    income_source: str
+    transaction: str
+
+
+async def make_victim(api: httpx.AsyncClient, bob: dict[str, str]) -> Victim:
+    acct = (await api.put(f"/api/v1/accounts/{new_id()}", headers=bob, json=account())).json()
+    cat = (await api.put(f"/api/v1/categories/{new_id()}", headers=bob, json=category())).json()
+    trip = (await api.put(f"/api/v1/trips/{new_id()}", headers=bob, json={"name": "Goa"})).json()
+    src = (
+        await api.put(f"/api/v1/income-sources/{new_id()}", headers=bob, json={"name": "Salary"})
+    ).json()
+    await api.put(
+        "/api/v1/settings/payment-defaults",
+        headers=bob,
+        json={"defaults": [{"payment_method": "UPI", "account_id": acct["id"]}]},
+    )
+    tx = (
+        await api.put(
+            f"/api/v1/transactions/{new_id()}",
+            headers=bob,
+            json={
+                "type": "EXPENSE",
+                "amount_paise": 45_000,
+                "occurred_on": "2026-08-17",
+                "description": "bob lunch",
+                "category_id": cat["id"],
+                "payment_method": "UPI",
+            },
+        )
+    ).json()
+    return Victim(acct["id"], cat["id"], trip["id"], src["id"], tx["id"])
+
+
+def expense_using(v: Victim, **kw: str) -> dict[str, Any]:
+    """An expense body that points at bob's records (alice has none of her own)."""
+    body = {
+        "type": "EXPENSE",
+        "amount_paise": 100,
+        "occurred_on": "2026-08-17",
+        "description": "x",
+        "category_id": v.category,
+        "from_account_id": v.account,
+    }
+    return body | kw
+
+
+Attack = Callable[[httpx.AsyncClient, dict[str, str], Victim], Awaitable[httpx.Response]]
+
+
+@dataclass(frozen=True)
+class Case:
+    method: str
+    path: str
+    attack: Attack
+    # Status alice must get. 404 = "no such record" (we never confirm another user's id exists).
+    expected: frozenset[int]
+    # For list/collection routes: the response must not mention bob's ids.
+    check_leak: bool = False
+
+
+def case(method: str, path: str, attack: Attack, *expected: int, leak: bool = False) -> Case:
+    return Case(method, path, attack, frozenset(expected), leak)
+
+
+CASES: list[Case] = [
+    # accounts
+    case(
+        "GET",
+        "/api/v1/accounts",
+        lambda c, h, v: c.get("/api/v1/accounts?include_archived=true", headers=h),
+        200,
+        leak=True,
+    ),
+    case(
+        "GET",
+        "/api/v1/accounts/{account_id}",
+        lambda c, h, v: c.get(f"/api/v1/accounts/{v.account}", headers=h),
+        404,
+    ),
+    case(
+        "PATCH",
+        "/api/v1/accounts/{account_id}",
+        lambda c, h, v: c.patch(f"/api/v1/accounts/{v.account}", headers=h, json={"name": "pwned"}),
+        404,
+    ),
+    case(
+        "POST",
+        "/api/v1/accounts/{account_id}/archive",
+        lambda c, h, v: c.post(f"/api/v1/accounts/{v.account}/archive", headers=h),
+        404,
+    ),
+    # PUT with someone else's id must not overwrite or reveal their row.
+    case(
+        "PUT",
+        "/api/v1/accounts/{account_id}",
+        lambda c, h, v: c.put(f"/api/v1/accounts/{v.account}", headers=h, json=account("pwned")),
+        409,
+    ),
+    # payment defaults: cannot point a default at bob's account
+    case(
+        "GET",
+        "/api/v1/settings/payment-defaults",
+        lambda c, h, v: c.get("/api/v1/settings/payment-defaults", headers=h),
+        200,
+        leak=True,
+    ),
+    case(
+        "PUT",
+        "/api/v1/settings/payment-defaults",
+        lambda c, h, v: c.put(
+            "/api/v1/settings/payment-defaults",
+            headers=h,
+            json={"defaults": [{"payment_method": "UPI", "account_id": v.account}]},
+        ),
+        422,
+    ),
+    # categories
+    case(
+        "GET",
+        "/api/v1/categories",
+        lambda c, h, v: c.get("/api/v1/categories?include_inactive=true", headers=h),
+        200,
+        leak=True,
+    ),
+    case(
+        "PATCH",
+        "/api/v1/categories/{category_id}",
+        lambda c, h, v: c.patch(
+            f"/api/v1/categories/{v.category}", headers=h, json={"name": "pwned"}
+        ),
+        404,
+    ),
+    case(
+        "DELETE",
+        "/api/v1/categories/{category_id}",
+        lambda c, h, v: c.delete(f"/api/v1/categories/{v.category}", headers=h),
+        404,
+    ),
+    case(
+        "PUT",
+        "/api/v1/categories/{category_id}",
+        lambda c, h, v: c.put(
+            f"/api/v1/categories/{v.category}", headers=h, json=category("pwned")
+        ),
+        409,
+    ),
+    # trips
+    case("GET", "/api/v1/trips", lambda c, h, v: c.get("/api/v1/trips", headers=h), 200, leak=True),
+    case(
+        "PATCH",
+        "/api/v1/trips/{trip_id}",
+        lambda c, h, v: c.patch(f"/api/v1/trips/{v.trip}", headers=h, json={"name": "pwned"}),
+        404,
+    ),
+    case(
+        "PUT",
+        "/api/v1/trips/{trip_id}",
+        lambda c, h, v: c.put(f"/api/v1/trips/{v.trip}", headers=h, json={"name": "pwned"}),
+        409,
+    ),
+    # income sources (also: cannot use bob's account as a default)
+    case(
+        "GET",
+        "/api/v1/income-sources",
+        lambda c, h, v: c.get("/api/v1/income-sources?include_inactive=true", headers=h),
+        200,
+        leak=True,
+    ),
+    case(
+        "GET",
+        "/api/v1/income-sources/{source_id}",
+        lambda c, h, v: c.get(f"/api/v1/income-sources/{v.income_source}", headers=h),
+        404,
+    ),
+    case(
+        "PATCH",
+        "/api/v1/income-sources/{source_id}",
+        lambda c, h, v: c.patch(
+            f"/api/v1/income-sources/{v.income_source}", headers=h, json={"name": "pwned"}
+        ),
+        404,
+    ),
+    case(
+        "PUT",
+        "/api/v1/income-sources/{source_id}",
+        lambda c, h, v: c.put(
+            f"/api/v1/income-sources/{new_id()}",
+            headers=h,
+            json={"name": "Mine", "default_account_id": v.account},
+        ),
+        422,
+    ),
+]
+
+LEDGER = "/api/v1/transactions"
+CASES += [
+    case("GET", LEDGER, lambda c, h, v: c.get(LEDGER, headers=h), 200, leak=True),
+    case(
+        "GET",
+        LEDGER + "/{transaction_id}",
+        lambda c, h, v: c.get(f"{LEDGER}/{v.transaction}", headers=h),
+        404,
+    ),
+    case(
+        "PATCH",
+        LEDGER + "/{transaction_id}",
+        lambda c, h, v: c.patch(f"{LEDGER}/{v.transaction}", headers=h, json={"amount_paise": 1}),
+        404,
+    ),
+    case(
+        "DELETE",
+        LEDGER + "/{transaction_id}",
+        lambda c, h, v: c.delete(f"{LEDGER}/{v.transaction}", headers=h),
+        404,
+    ),
+    # A new transaction that points at bob's account and category must be refused.
+    case(
+        "PUT",
+        LEDGER + "/{transaction_id}",
+        lambda c, h, v: c.put(f"{LEDGER}/{new_id()}", headers=h, json=expense_using(v)),
+        422,
+    ),
+    case(
+        "PUT",
+        LEDGER + "/{transaction_id}/refunds/{refund_id}",
+        lambda c, h, v: c.put(
+            f"{LEDGER}/{v.transaction}/refunds/{new_id()}",
+            headers=h,
+            json={"amount_paise": 1, "occurred_on": "2026-08-18", "to_account_id": v.account},
+        ),
+        422,
+    ),
+    case(
+        "PUT",
+        "/api/v1/transfers/{transaction_id}",
+        lambda c, h, v: c.put(
+            f"/api/v1/transfers/{new_id()}",
+            headers=h,
+            json={
+                "from_account_id": v.account,
+                "to_account_id": new_id(),
+                "amount_paise": 1,
+                "occurred_on": "2026-08-18",
+            },
+        ),
+        422,
+    ),
+    case(
+        "PUT",
+        "/api/v1/income/{transaction_id}",
+        lambda c, h, v: c.put(
+            f"/api/v1/income/{new_id()}",
+            headers=h,
+            json={"to_account_id": v.account, "amount_paise": 1, "occurred_on": "2026-08-18"},
+        ),
+        422,
+    ),
+    case(
+        "PUT",
+        "/api/v1/investments/{transaction_id}",
+        lambda c, h, v: c.put(
+            f"/api/v1/investments/{new_id()}",
+            headers=h,
+            json={
+                "from_account_id": v.account,
+                "to_account_id": v.account,
+                "amount_paise": 1,
+                "occurred_on": "2026-08-18",
+            },
+        ),
+        422,
+    ),
+    case(
+        "GET",
+        "/api/v1/accounts/balances",
+        lambda c, h, v: c.get("/api/v1/accounts/balances", headers=h),
+        200,
+        leak=True,
+    ),
+]
+
+EXTRA_CASES: list[Case] = [
+    # Reusing bob's transaction id for alice's own write collides instead of overwriting.
+    case(
+        "PUT",
+        LEDGER + "/{transaction_id}",
+        lambda c, h, v: c.put(f"{LEDGER}/{v.transaction}", headers=h, json=expense_using(v)),
+        409,
+        422,
+    ),
+    # Pointing only the category at bob's (account omitted: no defaults) is refused too.
+    case(
+        "PUT",
+        LEDGER + "/{transaction_id}",
+        lambda c, h, v: c.put(
+            f"{LEDGER}/{new_id()}", headers=h, json=expense_using(v, from_account_id=new_id())
+        ),
+        422,
+    ),
+    # The id-collision case for income sources (the main PUT case above tests the FK instead).
+    case(
+        "PUT",
+        "/api/v1/income-sources/{source_id}",
+        lambda c, h, v: c.put(
+            f"/api/v1/income-sources/{v.income_source}", headers=h, json={"name": "pwned"}
+        ),
+        409,
+    ),
+]
+
+
+def registered_routes(app: FastAPI) -> set[tuple[str, str]]:
+    """Every (METHOD, full path) the app serves, read from its OpenAPI schema.
+
+    `app.routes` is not usable here: this FastAPI version nests included routers.
+    """
+    methods = {"get", "put", "post", "patch", "delete"}
+    return {
+        (method.upper(), path)
+        for path, operations in app.openapi()["paths"].items()
+        for method in operations
+        if method in methods
+    }
+
+
+async def test_every_route_has_a_case(api_app: FastAPI) -> None:
+    routes = registered_routes(api_app)
+    assert len(routes) > 20, "route discovery broke; the guard would pass vacuously"
+    covered = {(c.method, c.path) for c in CASES} | PUBLIC_ROUTES | SELF_ROUTES
+    uncovered = routes - covered
+    assert uncovered == set(), f"add isolation cases for: {sorted(uncovered)}"
+    stale = covered - routes
+    assert stale == set(), f"cases for routes that no longer exist: {sorted(stale)}"
+
+
+@pytest.mark.parametrize("attack", CASES + EXTRA_CASES, ids=lambda c: f"{c.method} {c.path}")
+async def test_alice_cannot_reach_bobs_data(
+    api: httpx.AsyncClient, as_user: Headers, admin_conn: asyncpg.Connection, attack: Case
+) -> None:
+    victim = await make_victim(api, as_user("bob"))
+    await api.get("/api/v1/me", headers=as_user("alice"))
+    before = await snapshot(admin_conn)
+
+    r = await attack.attack(api, as_user("alice"), victim)
+
+    assert r.status_code in attack.expected, r.text
+    if attack.check_leak:
+        for bob_id in vars(victim).values():
+            assert bob_id not in r.text
+    if r.status_code >= 400:
+        assert bob_names_absent(r.text)
+    assert await snapshot(admin_conn) == before, "bob's rows changed"
+
+
+def bob_names_absent(text: str) -> bool:
+    # Error bodies must not echo bob's record contents.
+    return all(name not in text for name in ("HDFC Savings", "Goa", "Salary", "bob lunch"))
+
+
+async def snapshot(conn: asyncpg.Connection) -> list[tuple[Any, ...]]:
+    """Every row bob owns, with version, so any change at all is detected."""
+    rows: list[tuple[Any, ...]] = []
+    for table in (
+        "accounts",
+        "categories",
+        "trips",
+        "income_sources",
+        "payment_method_defaults",
+        "transactions",
+    ):
+        rows += [
+            (table, *r.values())
+            for r in await conn.fetch(
+                # table names come from the literal tuple above
+                f"SELECT t.id, t.version, t.deleted_at FROM app.{table} t "  # noqa: S608
+                "JOIN app.users u ON u.id = t.user_id "
+                "WHERE u.auth_subject = 'sub-bob' ORDER BY t.id"
+            )
+        ]
+    return rows
