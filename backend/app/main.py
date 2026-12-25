@@ -1,0 +1,57 @@
+"""FastAPI application factory.
+
+Run with: uvicorn app.main:create_app --factory
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import structlog
+from fastapi import APIRouter, FastAPI
+
+from app.core.config import Settings, get_settings
+from app.core.db import build_engine, build_sessionmaker
+from app.core.errors import register_error_handlers
+from app.core.logging import configure_logging
+from app.core.middleware import RequestContextMiddleware
+from app.modules.health.router import router as health_router
+
+API_PREFIX = "/api/v1"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.log_level, settings.log_max_string_length)
+    log = structlog.get_logger(__name__)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        engine = build_engine(
+            settings,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+        )
+        app.state.engine = engine
+        app.state.sessionmaker = build_sessionmaker(engine)
+        log.info("startup", environment=settings.environment)
+        try:
+            yield
+        finally:
+            await engine.dispose()
+            log.info("shutdown")
+
+    app = FastAPI(
+        title="Spencer API",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None if settings.environment == "prod" else "/docs",
+        redoc_url=None,
+    )
+    app.state.settings = settings
+    app.add_middleware(RequestContextMiddleware)
+    register_error_handlers(app)
+
+    api = APIRouter(prefix=API_PREFIX)
+    api.include_router(health_router)
+    app.include_router(api)
+    return app

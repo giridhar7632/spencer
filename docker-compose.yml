@@ -1,0 +1,33 @@
+# Local development stack. Production uses Supabase Postgres; this DB is for local runs only.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: spencer
+      POSTGRES_PASSWORD: spencer
+      POSTGRES_DB: spencer
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spencer -d spencer"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      ENVIRONMENT: local
+      DATABASE_URL: postgresql+asyncpg://spencer:spencer@postgres:5432/spencer
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Local convenience only. Production runs migrations as a release command.
+    command: sh -c "alembic upgrade head && uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000"
+
+volumes:
+  pgdata:
