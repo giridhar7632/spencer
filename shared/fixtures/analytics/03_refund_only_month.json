@@ -1,0 +1,40 @@
+{
+  "description": "A refund lands in the month it happens: July shows the purchase, August only the refund, so August spending is negative and its share is undefined.",
+  "accounts": [{"key": "card", "type": "CREDIT_CARD"}],
+  "categories": [{"key": "shopping", "name": "Shopping", "kind": "EXPENSE"}],
+  "transactions": [
+    {"key": "order", "type": "EXPENSE", "amount_paise": 31200, "occurred_on": "2026-07-28", "category": "shopping", "payment_method": "CARD", "from": "card"},
+    {"type": "REFUND", "amount_paise": 9000, "occurred_on": "2026-08-03", "category": "shopping", "payment_method": "CARD", "to": "card", "refund_of": "order"}
+  ],
+  "expected": {
+    "2026-07": {
+      "summary": {
+        "income_paise": 0,
+        "expenses_paise": 31200,
+        "expense_gross_paise": 31200,
+        "refunds_paise": 0,
+        "investments_paise": 0,
+        "savings_paise": -31200,
+        "savings_rate_bps": null,
+        "net_cash_flow_paise": -31200
+      },
+      "categories": [{"category": "shopping", "amount_paise": 31200, "count": 1, "share_bps": 10000}],
+      "credit_cards": {"spending_paise": 31200, "bill_payments_paise": 0, "outstanding_paise": 31200}
+    },
+    "2026-08": {
+      "summary": {
+        "income_paise": 0,
+        "expenses_paise": -9000,
+        "expense_gross_paise": 0,
+        "refunds_paise": 9000,
+        "investments_paise": 0,
+        "savings_paise": 9000,
+        "savings_rate_bps": null,
+        "net_cash_flow_paise": 9000
+      },
+      "categories": [{"category": "shopping", "amount_paise": -9000, "count": 0, "share_bps": null}],
+      "payment_methods": [{"payment_method": "CARD", "amount_paise": -9000, "count": 0, "share_bps": null}],
+      "credit_cards": {"spending_paise": -9000, "bill_payments_paise": 0, "outstanding_paise": 22200}
+    }
+  }
+}

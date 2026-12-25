@@ -1,0 +1,26 @@
+{
+  "description": "A month with no activity returns zeros, empty lists and a null savings rate; it never errors.",
+  "accounts": [{"key": "bank", "type": "BANK"}],
+  "categories": [{"key": "food", "name": "Food", "kind": "EXPENSE"}],
+  "transactions": [
+    {"type": "EXPENSE", "amount_paise": 10000, "occurred_on": "2026-06-10", "category": "food", "payment_method": "UPI", "from": "bank"}
+  ],
+  "expected": {
+    "2026-08": {
+      "summary": {
+        "income_paise": 0,
+        "expenses_paise": 0,
+        "expense_gross_paise": 0,
+        "refunds_paise": 0,
+        "investments_paise": 0,
+        "savings_paise": 0,
+        "savings_rate_bps": null,
+        "net_cash_flow_paise": 0
+      },
+      "categories": [],
+      "payment_methods": [],
+      "cash": {"withdrawals_paise": 0, "spending_paise": 0, "remaining_paise": 0},
+      "credit_cards": {"spending_paise": 0, "bill_payments_paise": 0, "outstanding_paise": 0}
+    }
+  }
+}

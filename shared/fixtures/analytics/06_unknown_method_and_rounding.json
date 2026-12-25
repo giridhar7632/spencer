@@ -1,0 +1,38 @@
+{
+  "description": "Imported rows without a payment method or account appear as UNKNOWN / uncategorised. Shares are rounded half away from zero, so they may not add up to exactly 100%. Month boundaries follow the local date: the 31st and the 1st land in different months.",
+  "accounts": [{"key": "bank", "type": "BANK"}],
+  "categories": [
+    {"key": "food", "name": "Food", "kind": "EXPENSE"},
+    {"key": "travel", "name": "Travel", "kind": "EXPENSE"}
+  ],
+  "transactions": [
+    {"type": "EXPENSE", "amount_paise": 10000, "occurred_on": "2026-08-01", "category": "food", "payment_method": "UPI", "from": "bank"},
+    {"type": "EXPENSE", "amount_paise": 10000, "occurred_on": "2026-08-31", "category": "travel", "payment_method": "UPI", "from": "bank"},
+    {"type": "EXPENSE", "amount_paise": 10000, "occurred_on": "2026-08-15", "source": "NOTION_IMPORT"},
+    {"type": "EXPENSE", "amount_paise": 99999, "occurred_on": "2026-09-01", "category": "food", "payment_method": "UPI", "from": "bank"},
+    {"type": "EXPENSE", "amount_paise": 99999, "occurred_on": "2026-07-31", "category": "food", "payment_method": "UPI", "from": "bank"}
+  ],
+  "expected": {
+    "2026-08": {
+      "summary": {
+        "income_paise": 0,
+        "expenses_paise": 30000,
+        "expense_gross_paise": 30000,
+        "refunds_paise": 0,
+        "investments_paise": 0,
+        "savings_paise": -30000,
+        "savings_rate_bps": null,
+        "net_cash_flow_paise": -30000
+      },
+      "categories": [
+        {"category": "food", "amount_paise": 10000, "count": 1, "share_bps": 3333},
+        {"category": "travel", "amount_paise": 10000, "count": 1, "share_bps": 3333},
+        {"category": null, "amount_paise": 10000, "count": 1, "share_bps": 3333}
+      ],
+      "payment_methods": [
+        {"payment_method": "UPI", "amount_paise": 20000, "count": 2, "share_bps": 6667},
+        {"payment_method": "UNKNOWN", "amount_paise": 10000, "count": 1, "share_bps": 3333}
+      ]
+    }
+  }
+}

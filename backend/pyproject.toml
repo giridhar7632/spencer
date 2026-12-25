@@ -131,6 +131,42 @@ source_modules = [
 forbidden_modules = ["app.modules.transactions"]
 
 [[tool.importlinter.contracts]]
+name = "analytics is a read model: no other module's models or repositories"
+type = "forbidden"
+source_modules = ["app.modules.analytics", "app.modules.reports"]
+forbidden_modules = [
+    "app.modules.accounts.repository",
+    "app.modules.accounts.models",
+    "app.modules.categories.repository",
+    "app.modules.categories.models",
+    "app.modules.transactions.repository",
+    "app.modules.transactions.models",
+    "app.modules.trips.repository",
+    "app.modules.trips.models",
+    "app.modules.income.repository",
+    "app.modules.income.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "reports build on analytics, never the other way round"
+type = "forbidden"
+source_modules = ["app.modules.analytics"]
+forbidden_modules = ["app.modules.reports"]
+
+[[tool.importlinter.contracts]]
+name = "the ledger and reference data never depend on reporting"
+type = "forbidden"
+source_modules = [
+    "app.modules.transactions",
+    "app.modules.accounts",
+    "app.modules.categories",
+    "app.modules.trips",
+    "app.modules.income",
+]
+forbidden_modules = ["app.modules.analytics", "app.modules.reports"]
+
+[[tool.importlinter.contracts]]
 name = "feature modules are independent apart from declared service calls"
 type = "independence"
 modules = ["app.modules.categories", "app.modules.trips", "app.modules.accounts"]
@@ -147,4 +183,18 @@ containers = [
     "app.modules.users",
 ]
 layers = ["router", "service", "repository", "models"]
+exhaustive = false
+
+[[tool.importlinter.contracts]]
+name = "layers inside read-model modules (no tables of their own)"
+type = "layers"
+containers = ["app.modules.analytics"]
+layers = ["router", "service", "repository"]
+exhaustive = false
+
+[[tool.importlinter.contracts]]
+name = "layers inside the reports module"
+type = "layers"
+containers = ["app.modules.reports"]
+layers = ["router", "service", "insights"]
 exhaustive = false

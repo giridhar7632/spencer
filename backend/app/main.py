@@ -17,9 +17,11 @@ from app.core.middleware import RequestContextMiddleware
 from app.core.security import TokenVerifier
 from app.modules.accounts.router import router as accounts_router
 from app.modules.accounts.router import settings_router
+from app.modules.analytics.router import router as analytics_router
 from app.modules.categories.router import router as categories_router
 from app.modules.health.router import router as health_router
 from app.modules.income.router import router as income_router
+from app.modules.reports.router import router as reports_router
 from app.modules.transactions.router import balances_router
 from app.modules.transactions.router import router as transactions_router
 from app.modules.trips.router import router as trips_router
@@ -74,5 +76,7 @@ def create_app(
     api.include_router(trips_router)
     api.include_router(income_router)
     api.include_router(transactions_router)
+    api.include_router(analytics_router)
+    api.include_router(reports_router)
     app.include_router(api)
     return app

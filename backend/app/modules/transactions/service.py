@@ -89,7 +89,13 @@ class TransactionService:
 
     async def balances(self, user: CurrentUser, as_of: date | None) -> list[dict[str, Any]]:
         async with user_transaction(self._session, user.id):
-            rows = await self._repo.balances(user.id, as_of)
+            return await self.balances_in_transaction(user.id, as_of)
+
+    async def balances_in_transaction(
+        self, user_id: uuid.UUID, as_of: date | None
+    ) -> list[dict[str, Any]]:
+        """For other modules (inside their transaction), e.g. month-end balances in reports."""
+        rows = await self._repo.balances(user_id, as_of)
         return [dict(row._mapping) for row in rows]
 
     # ---- writes --------------------------------------------------------------------------

@@ -1,0 +1,26 @@
+{
+  "description": "No income: savings rate is undefined (null), savings and cash flow go negative.",
+  "accounts": [{"key": "bank", "type": "BANK"}],
+  "categories": [{"key": "food", "name": "Food", "kind": "EXPENSE"}],
+  "transactions": [
+    {"type": "EXPENSE", "amount_paise": 40000, "occurred_on": "2026-08-17", "category": "food", "payment_method": "UPI", "from": "bank"}
+  ],
+  "expected": {
+    "2026-08": {
+      "summary": {
+        "income_paise": 0,
+        "expenses_paise": 40000,
+        "expense_gross_paise": 40000,
+        "refunds_paise": 0,
+        "investments_paise": 0,
+        "savings_paise": -40000,
+        "savings_rate_bps": null,
+        "net_cash_flow_paise": -40000
+      },
+      "categories": [{"category": "food", "amount_paise": 40000, "count": 1, "share_bps": 10000}],
+      "payment_methods": [{"payment_method": "UPI", "amount_paise": 40000, "count": 1, "share_bps": 10000}],
+      "cash": {"withdrawals_paise": 0, "spending_paise": 0, "remaining_paise": 0},
+      "credit_cards": {"spending_paise": 0, "bill_payments_paise": 0, "outstanding_paise": 0}
+    }
+  }
+}

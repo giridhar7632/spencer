@@ -1,0 +1,36 @@
+{
+  "description": "Only POSTED, non-deleted rows count. Pending approvals, skipped occurrences and deleted rows are invisible to every figure, and transfers never count as spending.",
+  "accounts": [
+    {"key": "bank", "type": "BANK"},
+    {"key": "cash", "type": "CASH"}
+  ],
+  "categories": [
+    {"key": "food", "name": "Food", "kind": "EXPENSE"},
+    {"key": "loan", "name": "Mom Home Loan", "kind": "EXPENSE"}
+  ],
+  "transactions": [
+    {"type": "INCOME", "amount_paise": 1000000, "occurred_on": "2026-08-01", "to": "bank"},
+    {"type": "EXPENSE", "amount_paise": 20000, "occurred_on": "2026-08-02", "category": "food", "payment_method": "UPI", "from": "bank"},
+    {"type": "EXPENSE", "amount_paise": 2500000, "occurred_on": "2026-08-05", "category": "loan", "payment_method": "UPI", "from": "bank", "status": "PENDING_APPROVAL"},
+    {"type": "EXPENSE", "amount_paise": 2500000, "occurred_on": "2026-08-06", "category": "loan", "payment_method": "UPI", "from": "bank", "status": "SKIPPED"},
+    {"type": "EXPENSE", "amount_paise": 70000, "occurred_on": "2026-08-07", "category": "food", "payment_method": "UPI", "from": "bank", "deleted": true},
+    {"type": "TRANSFER", "amount_paise": 300000, "occurred_on": "2026-08-08", "from": "bank", "to": "cash"}
+  ],
+  "expected": {
+    "2026-08": {
+      "summary": {
+        "income_paise": 1000000,
+        "expenses_paise": 20000,
+        "expense_gross_paise": 20000,
+        "refunds_paise": 0,
+        "investments_paise": 0,
+        "savings_paise": 980000,
+        "savings_rate_bps": 9800,
+        "net_cash_flow_paise": 980000
+      },
+      "categories": [{"category": "food", "amount_paise": 20000, "count": 1, "share_bps": 10000}],
+      "payment_methods": [{"payment_method": "UPI", "amount_paise": 20000, "count": 1, "share_bps": 10000}],
+      "cash": {"withdrawals_paise": 300000, "spending_paise": 0, "remaining_paise": 300000}
+    }
+  }
+}

@@ -311,6 +311,37 @@ CASES += [
     ),
 ]
 
+
+# Analytics and reports take no record ids: alice must simply see none of bob's money. Bob's
+# lunch (₹450 = 45000 paise) is in August 2026, so any leak would show up as 45000.
+def no_bob_money(path: str) -> Attack:
+    return lambda c, h, v: c.get(path, headers=h)
+
+
+READ_ONLY = [
+    ("/api/v1/analytics/summary", "?month=2026-08"),
+    ("/api/v1/analytics/categories", "?from=2026-08-01&to=2026-08-31"),
+    ("/api/v1/analytics/payment-methods", "?month=2026-08"),
+    ("/api/v1/analytics/accounts", "?month=2026-08"),
+    ("/api/v1/analytics/trends", "?months=3&until=2026-08"),
+    ("/api/v1/analytics/cash", "?month=2026-08"),
+    ("/api/v1/analytics/credit-cards", "?month=2026-08"),
+    ("/api/v1/analytics/compare", "?month=2026-08"),
+    ("/api/v1/reports/monthly", "?limit=3"),
+]
+CASES += [
+    case("GET", path, no_bob_money(path + query), 200, leak=True) for path, query in READ_ONLY
+]
+CASES += [
+    case(
+        "GET",
+        "/api/v1/reports/monthly/{month}",
+        no_bob_money("/api/v1/reports/monthly/2026-08"),
+        200,
+        leak=True,
+    )
+]
+
 EXTRA_CASES: list[Case] = [
     # Reusing bob's transaction id for alice's own write collides instead of overwriting.
     case(
@@ -379,6 +410,7 @@ async def test_alice_cannot_reach_bobs_data(
     if attack.check_leak:
         for bob_id in vars(victim).values():
             assert bob_id not in r.text
+        assert "45000" not in r.text and "₹450" not in r.text, "bob's spending leaked"
     if r.status_code >= 400:
         assert bob_names_absent(r.text)
     assert await snapshot(admin_conn) == before, "bob's rows changed"
