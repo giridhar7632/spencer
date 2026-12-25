@@ -8,10 +8,13 @@ import asyncpg
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy.engine import make_url
 
 from app.core.config import Settings, get_settings
+from app.core.security import TokenVerifier
 from app.main import create_app
 from tests import db_helpers
+from tests.jwt_factory import JwtFactory
 
 DEFAULT_TEST_DB = "postgresql+asyncpg://spencer:spencer@localhost:5432/spencer"
 # A port nothing listens on, for "database down" scenarios.
@@ -103,3 +106,51 @@ async def app_db(database_url: str) -> AsyncIterator[FastAPI]:
     app = create_app(make_settings(database_url=database_url))
     async with app.router.lifespan_context(app):
         yield app
+
+
+APP_RW_PASSWORD = "app_rw_test"
+
+
+@pytest.fixture(scope="session")
+def _jwt_factory_session() -> JwtFactory:
+    return JwtFactory()  # RSA key generation is slow, so build once per session
+
+
+@pytest.fixture
+def jwt_factory(_jwt_factory_session: JwtFactory) -> JwtFactory:
+    _jwt_factory_session.reset()
+    return _jwt_factory_session
+
+
+@pytest.fixture
+async def app_rw_url(database_url: str, migrated_db: None) -> str:
+    """Migrated DB plus a login for the restricted runtime role the API uses in production."""
+    conn = await asyncpg.connect(database_url.replace("+asyncpg", ""))
+    try:
+        await conn.execute(f"ALTER ROLE app_rw LOGIN PASSWORD '{APP_RW_PASSWORD}'")
+    finally:
+        await conn.close()
+    url = make_url(database_url).set(username="app_rw", password=APP_RW_PASSWORD)
+    return url.render_as_string(hide_password=False)
+
+
+@pytest.fixture
+async def admin_conn(database_url: str, migrated_db: None) -> AsyncIterator[asyncpg.Connection]:
+    """Superuser connection for arranging data and asserting on it (bypasses RLS)."""
+    conn = await asyncpg.connect(database_url.replace("+asyncpg", ""))
+    yield conn
+    await conn.close()
+
+
+@pytest.fixture
+async def api_app(app_rw_url: str, jwt_factory: JwtFactory) -> AsyncIterator[FastAPI]:
+    """The real app, connected as app_rw, verifying tokens from the fake Supabase."""
+    settings = make_settings(database_url=app_rw_url, supabase_url="https://test.supabase.co")
+    verifier = TokenVerifier(settings, fetcher=jwt_factory.fetcher)
+    app = create_app(settings, token_verifier=verifier)
+    async with app.router.lifespan_context(app):
+        yield app
+
+
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}

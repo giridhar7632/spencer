@@ -12,13 +12,16 @@ dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "structlog>=24.4",
+    "pyjwt[crypto]>=2.9",
+    "httpx>=0.27",
+    # zoneinfo needs tz data on slim images (user timezones are validated against it).
+    "tzdata>=2024.2",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
-    "httpx>=0.27",
     "hypothesis>=6.115",
     "ruff>=0.7",
     "mypy>=1.13",

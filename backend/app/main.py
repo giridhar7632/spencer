@@ -14,12 +14,16 @@ from app.core.db import build_engine, build_sessionmaker
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.core.security import TokenVerifier
 from app.modules.health.router import router as health_router
+from app.modules.users.router import router as users_router
 
 API_PREFIX = "/api/v1"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, token_verifier: TokenVerifier | None = None
+) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_max_string_length)
     log = structlog.get_logger(__name__)
@@ -48,10 +52,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
+    # Injectable so tests can verify tokens against a local key pair instead of Supabase.
+    app.state.token_verifier = token_verifier or TokenVerifier(settings)
     app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
 
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(health_router)
+    api.include_router(users_router)
     app.include_router(api)
     return app

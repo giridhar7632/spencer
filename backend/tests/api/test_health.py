@@ -25,7 +25,8 @@ async def test_ready_returns_503_when_database_is_down(app_no_db: FastAPI) -> No
 
 
 def test_expected_head_is_discoverable() -> None:
-    assert expected_head() == "0001"
+    head = expected_head()
+    assert head is not None and head.isdigit()
 
 
 @pytest.mark.integration

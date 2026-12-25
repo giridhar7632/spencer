@@ -1,6 +1,6 @@
 """RFC 9457 problem+json error handling with stable machine-readable codes."""
 
-from typing import Any
+from typing import Any, ClassVar
 
 import structlog
 from fastapi import FastAPI, Request
@@ -19,6 +19,7 @@ class AppError(Exception):
     code = "BAD_REQUEST"
     title = "Bad request"
     retryable = False
+    headers: ClassVar[dict[str, str]] = {}
 
     def __init__(self, detail: str | None = None, **extra: Any) -> None:
         super().__init__(detail or self.title)
@@ -42,6 +43,13 @@ class UnauthorizedError(AppError):
     status_code = 401
     code = "UNAUTHORIZED"
     title = "Authentication required"
+    headers: ClassVar[dict[str, str]] = {"WWW-Authenticate": "Bearer"}
+
+
+class ForbiddenError(AppError):
+    status_code = 403
+    code = "FORBIDDEN"
+    title = "Forbidden"
 
 
 def problem_response(
@@ -53,6 +61,7 @@ def problem_response(
     detail: str | None = None,
     retryable: bool = False,
     extra: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     body: dict[str, Any] = {
         "type": f"https://spencer.app/problems/{code.lower().replace('_', '-')}",
@@ -66,7 +75,7 @@ def problem_response(
         body["detail"] = detail
     if extra:
         body.update(extra)
-    return JSONResponse(body, status_code=status, media_type=PROBLEM_JSON)
+    return JSONResponse(body, status_code=status, media_type=PROBLEM_JSON, headers=headers)
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -80,6 +89,7 @@ def register_error_handlers(app: FastAPI) -> None:
             detail=exc.detail,
             retryable=exc.retryable,
             extra=exc.extra,
+            headers=exc.headers or None,
         )
 
     @app.exception_handler(StarletteHTTPException)

@@ -72,6 +72,21 @@ def make_redaction_processor(max_len: int = 256) -> structlog.typing.Processor:
     return processor
 
 
+class _StdoutHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """Writes to whatever sys.stdout currently is (survives stream swaps, e.g. in tests)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+
+    @property
+    def stream(self) -> Any:
+        return sys.stdout
+
+    @stream.setter
+    def stream(self, _value: Any) -> None:
+        pass
+
+
 def configure_logging(level: str = "INFO", max_string_length: int = 256) -> None:
     shared: list[structlog.typing.Processor] = [
         structlog.contextvars.merge_contextvars,
@@ -83,11 +98,11 @@ def configure_logging(level: str = "INFO", max_string_length: int = 256) -> None
     structlog.configure(
         processors=[*shared, structlog.processors.JSONRenderer()],
         wrapper_class=structlog.make_filtering_bound_logger(logging.getLevelName(level)),
-        logger_factory=structlog.PrintLoggerFactory(file=sys.stdout),
+        logger_factory=structlog.PrintLoggerFactory(),  # resolves sys.stdout at call time
         cache_logger_on_first_use=False,
     )
     # Route stdlib loggers (uvicorn, sqlalchemy, alembic) through the same level.
-    logging.basicConfig(level=level, stream=sys.stdout, format="%(message)s", force=True)
+    logging.basicConfig(level=level, handlers=[_StdoutHandler()], format="%(message)s", force=True)
     logging.getLogger("uvicorn.access").disabled = True  # replaced by our access log
 
 

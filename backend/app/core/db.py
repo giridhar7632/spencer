@@ -1,9 +1,11 @@
 """Async SQLAlchemy engine, session factory and declarative base."""
 
+import uuid
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import Request
-from sqlalchemy import MetaData
+from sqlalchemy import MetaData, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -41,6 +43,37 @@ def build_engine(settings: Settings, **kwargs: object) -> AsyncEngine:
 
 def build_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def set_rls_context(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID | None = None,
+    auth_subject: str | None = None,
+) -> None:
+    """Tell Postgres whose rows this transaction may see (row-level security).
+
+    Values are transaction-local (`set_config(..., true)`), so they cannot leak to the next
+    request that reuses the pooled connection. Must be called inside an open transaction.
+    """
+    if user_id is not None:
+        await session.execute(
+            text("SELECT set_config('app.user_id', :value, true)"), {"value": str(user_id)}
+        )
+    if auth_subject is not None:
+        await session.execute(
+            text("SELECT set_config('app.auth_subject', :value, true)"), {"value": auth_subject}
+        )
+
+
+@asynccontextmanager
+async def user_transaction(
+    session: AsyncSession, user_id: uuid.UUID
+) -> AsyncIterator[AsyncSession]:
+    """Open a transaction scoped to one user. Every service write/read for user data uses this."""
+    async with session.begin():
+        await set_rls_context(session, user_id=user_id)
+        yield session
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:

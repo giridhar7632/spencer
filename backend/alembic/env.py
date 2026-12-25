@@ -15,7 +15,8 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# Importing model modules here registers them on Base.metadata (added per task).
+import app.db_models  # noqa: F401,E402  (registers all models on Base.metadata)
+
 target_metadata = Base.metadata
 
 

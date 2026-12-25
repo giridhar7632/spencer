@@ -21,6 +21,25 @@ class Settings(BaseSettings):
     # 0 disables asyncpg's statement cache so it works behind that pooler too.
     db_statement_cache_size: int = Field(default=0, ge=0)
 
+    # Supabase project URL, e.g. https://abcd.supabase.co (no trailing slash needed).
+    # Issuer and JWKS URL derive from it; override only for self-hosted setups.
+    supabase_url: str = "http://localhost:54321"
+    jwt_audience: str = "authenticated"
+    jwt_issuer: str | None = None
+    jwks_url: str | None = None
+    jwks_cache_ttl_seconds: int = Field(default=600, ge=1)
+    # Floor between JWKS refetches, so garbage `kid`s cannot make us hammer Supabase.
+    jwks_min_refetch_seconds: int = Field(default=30, ge=0)
+    jwks_fetch_timeout_seconds: float = Field(default=5.0, gt=0)
+
+    @property
+    def effective_jwt_issuer(self) -> str:
+        return self.jwt_issuer or f"{self.supabase_url.rstrip('/')}/auth/v1"
+
+    @property
+    def effective_jwks_url(self) -> str:
+        return self.jwks_url or f"{self.effective_jwt_issuer}/.well-known/jwks.json"
+
     # Strings longer than this are truncated by the logging redactor.
     log_max_string_length: int = Field(default=256, ge=16)
 

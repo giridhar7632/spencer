@@ -10,24 +10,37 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U spencer -d spencer"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  api:
+  # One-shot: applies migrations as the owner role, then exits.
+  migrate:
     build: ./backend
     environment:
       ENVIRONMENT: local
       DATABASE_URL: postgresql+asyncpg://spencer:spencer@postgres:5432/spencer
-    ports:
-      - "8000:8000"
+    command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:
         condition: service_healthy
-    # Local convenience only. Production runs migrations as a release command.
-    command: sh -c "alembic upgrade head && uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000"
+
+  # Runs as app_rw, so row-level security applies exactly as it will in production.
+  api:
+    build: ./backend
+    environment:
+      ENVIRONMENT: local
+      DATABASE_URL: postgresql+asyncpg://app_rw:app_rw@postgres:5432/spencer
+      # Point at your Supabase project (or a local Supabase CLI stack) to verify real tokens.
+      SUPABASE_URL: ${SUPABASE_URL:-http://localhost:54321}
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:
