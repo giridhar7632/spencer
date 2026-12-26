@@ -12,6 +12,9 @@ export type PushOut = components["schemas"]["PushOut"];
 export type OpResult = components["schemas"]["OpResult"];
 export type PullOut = components["schemas"]["PullOut"];
 export type Me = components["schemas"]["MeResponse"];
+export type VoiceExtractIn = components["schemas"]["VoiceExtractIn"];
+export type VoiceExtractOut = components["schemas"]["VoiceExtractOut"];
+export type VoiceProposal = components["schemas"]["VoiceProposal"];
 
 export type ApiErrorKind =
   | "auth" // 401: the access token was refused
@@ -26,6 +29,8 @@ export class ApiError extends Error {
     message: string,
     readonly status?: number,
     readonly retryAfterMs?: number,
+    /** The problem's stable `code`, when the server sent one (e.g. VOICE_QUOTA_EXCEEDED). */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -60,8 +65,8 @@ function failure(response: Response): ApiError {
   return new ApiError("client", `request refused (${s})`, s);
 }
 
-export function createSyncApi(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args)): SyncApi {
-  const client = createClient<paths>({
+function makeClient(baseUrl: string, fetchImpl: typeof fetch) {
+  return createClient<paths>({
     baseUrl: baseUrl.replace(/\/+$/, ""),
     // A request that hangs (a captive portal, a dead connection) must not stall sync forever.
     fetch: async (request: Request) => {
@@ -76,8 +81,12 @@ export function createSyncApi(baseUrl: string, fetchImpl: typeof fetch = (...arg
       }
     },
   });
-  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+}
 
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+export function createSyncApi(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args)): SyncApi {
+  const client = makeClient(baseUrl, fetchImpl);
   return {
     async me(token) {
       const { data, response } = await client.GET("/api/v1/me", { headers: auth(token) });
@@ -96,6 +105,26 @@ export function createSyncApi(baseUrl: string, fetchImpl: typeof fetch = (...arg
       });
       if (!data) throw failure(response);
       return data;
+    },
+  };
+}
+
+export interface VoiceApi {
+  extract(token: string, body: VoiceExtractIn): Promise<VoiceExtractOut>;
+}
+
+/** POST /voice/extract. Errors carry the problem `code` so the queue can tell quota from outage. */
+export function createVoiceApi(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args)): VoiceApi {
+  const client = makeClient(baseUrl, fetchImpl);
+  return {
+    async extract(token, body) {
+      const { data, error, response } = await client.POST("/api/v1/voice/extract", { headers: auth(token), body });
+      if (data) return data;
+      const base = failure(response);
+      const problem = (error ?? {}) as { code?: unknown; retry_after_seconds?: unknown };
+      const code = typeof problem.code === "string" ? problem.code : undefined;
+      const wait = typeof problem.retry_after_seconds === "number" ? problem.retry_after_seconds * 1000 : base.retryAfterMs;
+      throw new ApiError(base.kind, base.message, base.status, wait, code);
     },
   };
 }

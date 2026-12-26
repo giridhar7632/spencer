@@ -111,6 +111,12 @@ export const CancelIcon = ({ color = "#000000", size = 24, style }: IconProps) =
 	</Svg>
 );
 
+export const MicIcon = ({ color = "#000000", size = 24, style }: IconProps) => (
+	<Svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={style}>
+		<Rect x="8" y="2" width="8" height="13" rx="4" fill={color} />
+		<Path d="M5 11a1 1 0 0 1 2 0 5 5 0 0 0 10 0 1 1 0 1 1 2 0 7 7 0 0 1-6 6.93V20h2.5a1 1 0 1 1 0 2h-7a1 1 0 1 1 0-2H11v-2.07A7 7 0 0 1 5 11Z" fill={color} />
+	</Svg>
+);
 export const EditIcon = ({ color = "#000000", size = 24, style }: IconProps) => (
 	<Svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={style}>
 		<Path d="M13.24 15.62L9.83 16.35C9.69707 16.3646 9.56294 16.3646 9.43 16.35C8.95699 16.3541 8.50246 16.1665 8.17 15.83C7.74274 15.3917 7.56592 14.7672 7.7 14.17L8.43 10.77C8.58508 10.1015 8.93275 9.49303 9.43 9.02001L15.13 3.32001H6.13C5.01465 3.30645 3.94101 3.74355 3.15228 4.53228C2.36354 5.32102 1.92645 6.39465 1.94 7.51001V17.86C1.94 20.1465 3.79354 22 6.08 22H16.44C18.7265 22 20.58 20.1465 20.58 17.86V9.07001L15 14.66C14.5195 15.1448 13.9077 15.4785 13.24 15.62Z" fill={color} />

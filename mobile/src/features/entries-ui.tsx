@@ -24,7 +24,8 @@ import {
   saveEntry,
   type TransferPreset,
 } from "@/features/entries";
-import { DateField, ErrorText, Keypad, Label, QuickAddScreen, SheetFrame, TYPE_LOOK, TypeTile } from "@/features/expenses-ui";
+import { DateField, Keypad, QuickAddScreen } from "@/features/expenses-ui";
+import { ErrorText, Label, SheetFrame, TYPE_LOOK, TypeTile } from "@/features/sheet-ui";
 import { restoreExpense, undoAdd } from "@/features/expenses";
 import { BottomSheet, Button, FormInput, IconButton, OptionList, Picker, showToast, Txt, useKeyboardVisible } from "@/ui/components";
 import { BinIcon, ChevronIcon } from "@/ui/icons";

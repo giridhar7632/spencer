@@ -23,6 +23,23 @@ const config: ExpoConfig = {
     "expo-sqlite",
     "expo-secure-store",
     [
+      "expo-speech-recognition",
+      {
+        microphonePermission: "Spencer listens while you hold the Add button, to note expenses by voice.",
+        speechRecognitionPermission: "Spencer turns what you say into text on your phone, to note expenses by voice.",
+      },
+    ],
+    [
+      "expo-splash-screen",
+      {
+        // The logo (light-cyan squircle, French-blue sprout) on the app's own background.
+        image: "./assets/splash-icon.png",
+        imageWidth: 160,
+        backgroundColor: "#FFFFFF",
+        dark: { image: "./assets/splash-icon.png", backgroundColor: "#0F0F10" },
+      },
+    ],
+    [
       "expo-font",
       {
         // Embedded at build time (no runtime loading). Names are the fonts' PostScript names.

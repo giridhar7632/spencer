@@ -39,7 +39,7 @@ export const PUSH_LIMIT = 200; // the server's maximum per request
 export const PULL_LIMIT = 200;
 const BASE_MS = 1_000;
 const CAP_MS = 5 * 60_000;
-/** Recurring rules wait for the server to support them (Task 12); no need to ask every minute. */
+/** A server that doesn't support an entity yet: ask again in hours, not minutes. */
 const NOT_SUPPORTED_RETRY_MS = 6 * 60 * 60_000;
 
 /** Exponential backoff with full jitter: a random delay in [0, min(5 min, 1 s * 2^attempt)). */

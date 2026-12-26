@@ -13,13 +13,13 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import structlog
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utcnow
 from app.core.db import user_transaction
 from app.core.errors import AppError, NotFoundError
 from app.modules.recurring.models import RecurringTransaction
+from app.modules.recurring.repository import RecurringRepository
 from app.modules.recurring.schedule import (
     Schedule,
     first_on_or_after,
@@ -29,7 +29,6 @@ from app.modules.recurring.schedule import (
 from app.modules.recurring.schemas import RecurringPut
 from app.modules.transactions.service import TransactionService
 from app.modules.users.service import CurrentUser
-from app.shared.base_repository import BaseRepository
 
 log = structlog.get_logger(__name__)
 
@@ -44,34 +43,6 @@ TEMPLATE_FIELDS = (
     "to_account_id",
     "income_source_id",
 )
-
-
-class RecurringRepository(BaseRepository[RecurringTransaction]):
-    model = RecurringTransaction
-
-    async def list_all(self, user_id: uuid.UUID) -> list[RecurringTransaction]:
-        r = RecurringTransaction
-        result = await self.session.execute(
-            select(r)
-            .where(r.user_id == user_id, r.deleted_at.is_(None))
-            .order_by(r.next_occurrence_on, r.description)
-        )
-        return list(result.scalars())
-
-    async def due(self, user_id: uuid.UUID, today: date) -> list[RecurringTransaction]:
-        r = RecurringTransaction
-        result = await self.session.execute(
-            select(r)
-            .where(
-                r.user_id == user_id,
-                r.deleted_at.is_(None),
-                r.is_active.is_(True),
-                r.next_occurrence_on <= today,
-            )
-            .order_by(r.id)
-            .with_for_update()
-        )
-        return list(result.scalars())
 
 
 def schedule_of(rule: RecurringTransaction | RecurringPut) -> Schedule:

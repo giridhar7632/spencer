@@ -34,6 +34,8 @@ from app.modules.categories.schemas import CategoryPut
 from app.modules.categories.service import CategoryService
 from app.modules.income.schemas import IncomeSourcePut
 from app.modules.income.service import IncomeSourceService
+from app.modules.recurring.schemas import RecurringPut
+from app.modules.recurring.service import RecurringService, local_today
 from app.modules.sync.models import ProcessedOperation, SyncConflict
 from app.modules.sync.schemas import (
     Change,
@@ -45,7 +47,7 @@ from app.modules.sync.schemas import (
     PushOperation,
     PushOut,
 )
-from app.modules.transactions.schemas import TransactionPut
+from app.modules.transactions.schemas import OccurrencePut, TransactionPut
 from app.modules.transactions.service import TransactionService
 from app.modules.trips.schemas import TripPut
 from app.modules.trips.service import TripService
@@ -57,6 +59,7 @@ log = structlog.get_logger(__name__)
 # A phone with a clock far in the future must not win every conflict forever.
 MAX_CLOCK_SKEW = timedelta(minutes=2)
 # Codes that mean "a record this one points at has not arrived yet": the client retries later.
+# (A missing rule for an occurrence surfaces as REFERENCE_NOT_FOUND from the foreign key.)
 DEPENDENCY_CODES = frozenset(
     {
         "ACCOUNT_NOT_FOUND",
@@ -69,15 +72,6 @@ DEPENDENCY_CODES = frozenset(
 # Server-side bookkeeping the phone has no business seeing.
 PRIVATE_FIELDS = frozenset({"import_batch_id", "import_row_number", "notion_page_id"})
 CLIENT_SOURCES = frozenset({"MANUAL", "VOICE"})
-
-
-class EntityNotSupportedError(AppError):
-    """Recurring rules sync once their server table exists (Task 12); keep them queued."""
-
-    status_code = 422
-    code = "ENTITY_NOT_SUPPORTED"
-    title = "This kind of record cannot be synced yet"
-    retryable = True
 
 
 class PaymentDefaultData(BaseModel):
@@ -124,6 +118,8 @@ class SyncService:
         trips = TripService(session)
         income = IncomeSourceService(session)
         ledger = TransactionService(session)
+        recurring = RecurringService(session)
+        self._timezone = "Asia/Kolkata"  # replaced by the pushing user's timezone
 
         async def upsert_account(u: uuid.UUID, i: uuid.UUID, d: dict[str, Any], t: datetime) -> Row:
             return (
@@ -157,17 +153,19 @@ class SyncService:
         async def upsert_transaction(
             u: uuid.UUID, i: uuid.UUID, d: dict[str, Any], t: datetime
         ) -> Row:
-            return (
-                await ledger.upsert_in_transaction(
-                    u, i, TransactionPut(**_transaction_fields(d)), t
-                )
-            )[0]
+            if d.get("recurring_transaction_id"):  # an occurrence a phone created or decided on
+                occurrence = OccurrencePut(**_fields(OccurrencePut, d))
+                return (await ledger.upsert_occurrence_in_transaction(u, i, occurrence, t))[0]
+            body = TransactionPut(**_transaction_fields(d))
+            return (await ledger.upsert_in_transaction(u, i, body, t))[0]
 
-        async def unsupported(*_: object) -> Row:
-            raise EntityNotSupportedError()
-
-        async def nothing(*_: object) -> list[Row]:
-            return []
+        async def upsert_rule(u: uuid.UUID, i: uuid.UUID, d: dict[str, Any], t: datetime) -> Row:
+            body = RecurringPut(**_fields(RecurringPut, d))
+            today = local_today(self._timezone)
+            saved = await recurring.upsert_in_transaction(
+                u, i, body, today=today, client_updated_at=t
+            )
+            return saved[0]
 
         # Pull order does not matter (results are merged by server_seq).
         self._adapters: dict[str, Adapter] = {
@@ -198,7 +196,12 @@ class SyncService:
                 income.delete_in_transaction,
                 income.changes_since,
             ),
-            "recurring_transaction": Adapter(unsupported, unsupported, unsupported, nothing),
+            "recurring_transaction": Adapter(
+                recurring.get_for_sync,
+                upsert_rule,
+                recurring.delete_in_transaction,
+                recurring.changes_since,
+            ),
             "transaction": Adapter(
                 ledger.get_for_sync,
                 upsert_transaction,
@@ -211,6 +214,7 @@ class SyncService:
 
     async def push(self, user: CurrentUser, body: PushIn) -> PushOut:
         results: list[OpResult] = []
+        self._timezone = user.timezone
         async with user_transaction(self._session, user.id):
             for op in body.operations:
                 results.append(await self._push_one(user.id, op))

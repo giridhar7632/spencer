@@ -238,3 +238,4 @@ export type PaymentMethodDefault = typeof paymentMethodDefaults.$inferSelect;
 export type OutboxOp = typeof outbox.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type Trip = typeof trips.$inferSelect;
+export type VoiceDraft = typeof voiceDrafts.$inferSelect;

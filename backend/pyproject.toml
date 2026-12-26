@@ -17,6 +17,7 @@ dependencies = [
     "python-multipart>=0.0.18",  # file uploads (Notion import)
     # zoneinfo needs tz data on slim images (user timezones are validated against it).
     "tzdata>=2024.2",
+    "openai>=1.99",
 ]
 
 [dependency-groups]
@@ -134,6 +135,22 @@ source_modules = [
 forbidden_modules = ["app.modules.transactions"]
 
 [[tool.importlinter.contracts]]
+name = "recurring uses other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.recurring"]
+forbidden_modules = [
+    "app.modules.accounts.repository",
+    "app.modules.accounts.models",
+    "app.modules.categories.repository",
+    "app.modules.categories.models",
+    "app.modules.transactions.repository",
+    "app.modules.transactions.models",
+    "app.modules.income.repository",
+    "app.modules.income.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
 name = "sync writes only through other modules' services"
 type = "forbidden"
 source_modules = ["app.modules.sync"]
@@ -148,6 +165,8 @@ forbidden_modules = [
     "app.modules.income.models",
     "app.modules.transactions.repository",
     "app.modules.transactions.models",
+    "app.modules.recurring.repository",
+    "app.modules.recurring.models",
 ]
 allow_indirect_imports = true
 
@@ -231,6 +250,39 @@ forbidden_modules = ["sqlalchemy", "fastapi", "app.core.db"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
+name = "voice reads other modules only through their services"
+type = "forbidden"
+source_modules = ["app.modules.voice"]
+forbidden_modules = [
+    "app.modules.accounts.repository",
+    "app.modules.accounts.models",
+    "app.modules.categories.repository",
+    "app.modules.categories.models",
+    "app.modules.transactions.repository",
+    "app.modules.transactions.models",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "voice post-validation stays pure"
+type = "forbidden"
+source_modules = ["app.modules.voice.enrich", "app.modules.voice.schemas"]
+forbidden_modules = ["sqlalchemy", "fastapi", "openai", "app.core.db"]
+
+[[tool.importlinter.contracts]]
+name = "nothing depends on voice"
+type = "forbidden"
+source_modules = [
+    "app.modules.transactions",
+    "app.modules.accounts",
+    "app.modules.categories",
+    "app.modules.sync",
+    "app.modules.analytics",
+    "app.modules.reports",
+]
+forbidden_modules = ["app.modules.voice"]
+
+[[tool.importlinter.contracts]]
 name = "feature modules are independent apart from declared service calls"
 type = "independence"
 modules = ["app.modules.categories", "app.modules.trips", "app.modules.accounts"]
@@ -246,6 +298,7 @@ containers = [
     "app.modules.transactions",
     "app.modules.imports",
     "app.modules.users",
+    "app.modules.voice",
 ]
 layers = ["router", "service", "repository", "models"]
 exhaustive = false

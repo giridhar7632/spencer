@@ -593,6 +593,98 @@ export interface paths {
         patch: operations["update_me_api_v1_me_patch"];
         trace?: never;
     };
+    "/api/v1/recurring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Rules */
+        get: operations["list_rules_api_v1_recurring_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Rule
+         * @description Create or replace. Changing the schedule affects future occurrences only.
+         */
+        put: operations["put_rule_api_v1_recurring__rule_id__put"];
+        post?: never;
+        /** Delete Rule */
+        delete: operations["delete_rule_api_v1_recurring__rule_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring/{rule_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause Rule */
+        post: operations["pause_rule_api_v1_recurring__rule_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring/{rule_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Rule */
+        get: operations["preview_rule_api_v1_recurring__rule_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring/{rule_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Rule
+         * @description Continues from today. The paused period is not filled in.
+         */
+        post: operations["resume_rule_api_v1_recurring__rule_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/monthly": {
         parameters: {
             query?: never;
@@ -731,6 +823,26 @@ export interface paths {
         patch: operations["patch_transaction_api_v1_transactions__transaction_id__patch"];
         trace?: never;
     };
+    "/api/v1/transactions/{transaction_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve
+         * @description A recurring occurrence waiting for approval: count it from now on.
+         */
+        post: operations["approve_api_v1_transactions__transaction_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/{transaction_id}/refunds/{refund_id}": {
         parameters: {
             query?: never;
@@ -745,6 +857,26 @@ export interface paths {
          */
         put: operations["put_refund_api_v1_transactions__transaction_id__refunds__refund_id__put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/{transaction_id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip
+         * @description A recurring occurrence waiting for approval: don't count it. It is not created again.
+         */
+        post: operations["skip_api_v1_transactions__transaction_id__skip_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -804,6 +936,26 @@ export interface paths {
         head?: never;
         /** Patch Trip */
         patch: operations["patch_trip_api_v1_trips__trip_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/voice/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extract
+         * @description Turns a transcript into proposals for review. Saves nothing and never logs the text.
+         */
+        post: operations["extract_api_v1_voice_extract_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -1644,6 +1796,14 @@ export interface components {
             /** Total Paise */
             total_paise: number;
         };
+        /**
+         * PreviewOut
+         * @description The next dates the rule will create (none while paused or after end_on).
+         */
+        PreviewOut: {
+            /** Dates */
+            dates: string[];
+        };
         /** PullOut */
         PullOut: {
             /** Changes */
@@ -1719,6 +1879,128 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "unavailable";
+        };
+        /** RecurringOut */
+        RecurringOut: {
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * Approval Mode
+             * @enum {string}
+             */
+            approval_mode: "AUTO" | "REQUIRE_APPROVAL";
+            /** Category Id */
+            category_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Day Of Month */
+            day_of_month: number | null;
+            /** Description */
+            description: string;
+            /** End On */
+            end_on: string | null;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "DAILY" | "MONTHLY";
+            /** From Account Id */
+            from_account_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Income Source Id */
+            income_source_id: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Next Occurrence On
+             * Format: date
+             */
+            next_occurrence_on: string;
+            /** Payment Method */
+            payment_method: ("UPI" | "CARD" | "CASH") | null;
+            /**
+             * Start On
+             * Format: date
+             */
+            start_on: string;
+            /** To Account Id */
+            to_account_id: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "EXPENSE" | "INCOME" | "INVESTMENT" | "TRANSFER";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * RecurringPut
+         * @description A whole rule. Leave the account out to use the payment method's default account.
+         *
+         *     `next_occurrence_on` is a cache the server computes. A phone that already created the due
+         *     occurrences offline sends its value so the server doesn't create them again.
+         */
+        RecurringPut: {
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * Approval Mode
+             * @default AUTO
+             * @enum {string}
+             */
+            approval_mode: "AUTO" | "REQUIRE_APPROVAL";
+            /** Category Id */
+            category_id?: string | null;
+            /** Day Of Month */
+            day_of_month?: number | null;
+            /** Description */
+            description: string;
+            /** End On */
+            end_on?: string | null;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "DAILY" | "MONTHLY";
+            /** From Account Id */
+            from_account_id?: string | null;
+            /** Income Source Id */
+            income_source_id?: string | null;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Next Occurrence On */
+            next_occurrence_on?: string | null;
+            /** Payment Method */
+            payment_method?: ("UPI" | "CARD" | "CASH") | null;
+            /**
+             * Start On
+             * Format: date
+             */
+            start_on: string;
+            /** To Account Id */
+            to_account_id?: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "EXPENSE" | "INCOME" | "INVESTMENT" | "TRANSFER";
         };
         /**
          * RefundPut
@@ -2112,6 +2394,60 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VoiceExtractIn */
+        VoiceExtractIn: {
+            /** Timezone */
+            timezone: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Transcript */
+            transcript: string;
+        };
+        /** VoiceExtractOut */
+        VoiceExtractOut: {
+            /** Proposals */
+            proposals: components["schemas"]["VoiceProposal"][];
+            /** Quota Remaining */
+            quota_remaining: number;
+            /** Unparsed Fragments */
+            unparsed_fragments: string[];
+        };
+        /** VoiceProposal */
+        VoiceProposal: {
+            /** Account Id */
+            account_id: string | null;
+            /** Amount Paise */
+            amount_paise: number;
+            /** Category Id */
+            category_id: string | null;
+            /** Category Name */
+            category_name: string | null;
+            /** Confidence */
+            confidence: number;
+            /** Description */
+            description: string;
+            /** Duplicate Of */
+            duplicate_of?: string | null;
+            /** Flags */
+            flags?: ("needs_category" | "date_adjusted" | "method_inferred" | "possible_duplicate" | "needs_refund_target")[];
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Payment Method */
+            payment_method: ("UPI" | "CARD" | "CASH") | null;
+            /** Refund Of Transaction Id */
+            refund_of_transaction_id?: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "EXPENSE" | "INCOME" | "REFUND";
         };
     };
     responses: never;
@@ -3419,6 +3755,194 @@ export interface operations {
             };
         };
     };
+    list_rules_api_v1_recurring_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"][];
+                };
+            };
+        };
+    };
+    put_rule_api_v1_recurring__rule_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringPut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_rule_api_v1_recurring__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_rule_api_v1_recurring__rule_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_rule_api_v1_recurring__rule_id__preview_get: {
+        parameters: {
+            query?: {
+                count?: number;
+            };
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_rule_api_v1_recurring__rule_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_monthly_reports_api_v1_reports_monthly_get: {
         parameters: {
             query?: {
@@ -3781,6 +4305,37 @@ export interface operations {
             };
         };
     };
+    approve_api_v1_transactions__transaction_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     put_refund_api_v1_transactions__transaction_id__refunds__refund_id__put: {
         parameters: {
             query?: never;
@@ -3808,6 +4363,37 @@ export interface operations {
             };
             /** @description Created */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skip_api_v1_transactions__transaction_id__skip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3966,6 +4552,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    extract_api_v1_voice_extract_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoiceExtractIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceExtractOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Daily voice limit reached (VOICE_QUOTA_EXCEEDED) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The model's answer was unusable (VOICE_BAD_OUTPUT) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VOICE_UNAVAILABLE (retry later) or VOICE_NOT_CONFIGURED */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

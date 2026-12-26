@@ -112,6 +112,40 @@ class TransactionRepository(BaseRepository[Transaction]):
         result = await self.session.execute(stmt)
         return list(result.scalars())
 
+    async def since(
+        self, user_id: uuid.UUID, start: date, types: tuple[str, ...]
+    ) -> list[Transaction]:
+        """Live, not skipped, of the given types, on or after `start`; newest first."""
+        t = Transaction
+        stmt = (
+            select(t)
+            .where(
+                t.user_id == user_id,
+                t.deleted_at.is_(None),
+                t.status != "SKIPPED",
+                t.type.in_(types),
+                t.occurred_on >= start,
+            )
+            .order_by(t.occurred_on.desc(), t.created_at.desc())
+            .limit(500)
+        )
+        return list((await self.session.execute(stmt)).scalars())
+
+    async def last_payment_method(self, user_id: uuid.UUID) -> str | None:
+        t = Transaction
+        stmt = (
+            select(t.payment_method)
+            .where(
+                t.user_id == user_id,
+                t.deleted_at.is_(None),
+                t.type == "EXPENSE",
+                t.payment_method.is_not(None),
+            )
+            .order_by(t.created_at.desc())
+            .limit(1)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
     async def lock(self, user_id: uuid.UUID, transaction_id: uuid.UUID) -> Transaction | None:
         return await self.get(user_id, transaction_id, lock=True)
 

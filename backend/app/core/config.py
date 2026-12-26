@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -42,6 +42,12 @@ class Settings(BaseSettings):
 
     # Strings longer than this are truncated by the logging redactor.
     log_max_string_length: int = Field(default=256, ge=16)
+
+    # Voice entry (plan section 13). Without a key, POST /voice/extract answers 503.
+    openai_api_key: SecretStr | None = None
+    openai_model: str = "gpt-4o-mini"
+    openai_timeout_seconds: float = Field(default=15.0, gt=0)
+    voice_daily_quota: int = Field(default=50, ge=0)
 
 
 @lru_cache

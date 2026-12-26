@@ -8,8 +8,6 @@ import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useMemo, useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   SectionList,
@@ -21,8 +19,9 @@ import Svg, { Defs, G, LinearGradient, Mask, Path, RadialGradient, Rect, Stop } 
 import { store } from "@/db/client";
 import { useLive } from "@/db/live";
 import { addDays, addMonths, dayLabel, localDate, monthLabel, monthName, monthOf } from "@/domain/dates";
-import { CATEGORY_COLORS, CATEGORY_INK } from "@/domain/seed";
 import { HasRefundsError, refundableAmount } from "@/features/entries";
+import { ErrorText, Label, SheetFrame, TypeTile } from "@/features/sheet-ui";
+import { ReviewChip, RulesSection } from "@/features/recurring-ui";
 import { failedOps } from "@/sync/local";
 import { useSyncState } from "@/sync/runtime";
 import type { ExpenseDraft, ExpenseErrors } from "@/domain/expense";
@@ -50,6 +49,7 @@ import {
   undoAdd,
 } from "@/features/expenses";
 import { restartOnboarding } from "@/features/onboarding-logic";
+import { draftCounts, openDrafts } from "@/features/voice";
 import {
   Button,
   CalendarSheet,
@@ -64,7 +64,7 @@ import {
   showToast,
   Txt,
 } from "@/ui/components";
-import { BinIcon, CalendarIcon, CancelIcon, ChevronIcon, CloudSyncIcon, PlusIcon, SearchIcon } from "@/ui/icons";
+import { BinIcon, CalendarIcon, ChevronIcon, CloudSyncIcon, MicIcon, PlusIcon, SearchIcon } from "@/ui/icons";
 import { Logo } from "@/ui/logo";
 import { fonts, iconSize, minTouch, radius, space, useTheme } from "@/ui/theme";
 
@@ -104,6 +104,8 @@ export function HomeScreen() {
         <View style={[styles.overscroll, { backgroundColor: OCEAN.deep }]} />
         <HomeHeader spentPaise={summary.spentPaise} month={summary.month} />
         <BalanceCard balances={balances} />
+        <ReviewChip />
+        <VoiceChip />
 
         <View style={styles.homeBody}>
           <View style={styles.sectionHead}>
@@ -366,7 +368,7 @@ export function AccountsScreen() {
       <View style={styles.listHeader}>
         <IconButton label="Back" onPress={() => router.back()} icon={<ChevronIcon direction="left" size={iconSize.md} color={colors.text} />} />
         <Txt variant="heading" accessibilityRole="header" style={styles.fill}>
-          Accounts
+          Accounts & regular payments
         </Txt>
       </View>
       <ScrollView contentContainerStyle={styles.listContent}>
@@ -397,14 +399,50 @@ export function AccountsScreen() {
         })}
         <Gap size="lg" />
         <Txt variant="caption" muted>
-          Balances start from the amounts you entered during setup and change with every expense you add.
+          Balances start from the amounts you entered during setup and change with every entry you add.
         </Txt>
+        <Gap size="xxl" />
+        <RulesSection />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-/** The large Add button, bottom center, in the thumb zone. */
+function openVoice() {
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  router.push("/voice");
+}
+
+/** On home: voice notes waiting for a connection, or ready to review. */
+function VoiceChip() {
+  const { colors } = useTheme();
+  const counts = useLive(() => draftCounts(store), ["voice_drafts"]);
+  if (!counts.ready && !counts.waiting) return null;
+  const n = counts.ready || counts.waiting;
+  const notes = n === 1 ? "voice note" : "voice notes";
+  const label = counts.ready ? `${n} ${notes} to review` : `${n} ${notes} waiting to be read`;
+  const open = () => {
+    const drafts = openDrafts(store);
+    const first = counts.ready ? drafts.find((d) => d.status === "ready" || d.status === "failed") : drafts[0];
+    if (first) router.push({ pathname: "/voice", params: { draft: first.id } });
+  };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={open}
+      style={({ pressed }) => [styles.voiceChip, { backgroundColor: colors.accentSoft, opacity: pressed ? 0.8 : 1 }]}
+    >
+      <MicIcon size={18} color={colors.onAccentSoft} />
+      <Txt variant="label" color={colors.onAccentSoft} style={styles.fill}>
+        {label}
+      </Txt>
+      <ChevronIcon direction="right" size={16} color={colors.onAccentSoft} />
+    </Pressable>
+  );
+}
+
+/** The large Add button, bottom center, in the thumb zone. Hold it to add by voice. */
 function AddButton() {
   const { colors } = useTheme();
   return (
@@ -412,7 +450,11 @@ function AddButton() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Add expense"
+        accessibilityHint="Hold to add by voice"
+        accessibilityActions={[{ name: "longpress", label: "Add by voice" }]}
+        onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && openVoice()}
         onPress={() => router.push("/add")}
+        onLongPress={openVoice}
         style={({ pressed }) => [
           styles.fab,
           { backgroundColor: colors.primary, transform: [{ scale: pressed ? 0.97 : 1 }] },
@@ -543,26 +585,7 @@ function DayHeader({ day, totalPaise, today }: { day: string; totalPaise: number
   );
 }
 
-export const TYPE_LOOK: Record<ListItem["type"], { label: string; color: string; path: string }> = {
-  EXPENSE: { label: "Expense", color: CATEGORY_COLORS.orange, path: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" },
-  INCOME: { label: "Income", color: CATEGORY_COLORS.green, path: "M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" },
-  TRANSFER: { label: "Transfer", color: CATEGORY_COLORS.cyan, path: "M5 8h13m0 0l-3.5-3.5M18 8l-3.5 3.5M19 16H6m0 0l3.5-3.5M6 16l3.5 3.5" },
-  INVESTMENT: { label: "Investment", color: CATEGORY_COLORS.yellow, path: "M4 17l5-5 4 4 7-7m0 0h-5m5 0v5" },
-  REFUND: { label: "Refund", color: CATEGORY_COLORS.blue, path: "M9 7L5 11l4 4M5 11h9a5 5 0 0 1 0 10h-2" },
-};
 
-/** A tile for a transaction type (icon on its pastel colour), used in menus and on entry sheets. */
-export function TypeTile({ type, size = "sm" }: { type: ListItem["type"]; size?: "xs" | "sm" }) {
-  const look = TYPE_LOOK[type];
-  const glyph = size === "xs" ? 16 : 20;
-  return (
-    <IconBadge color={look.color} category size={size}>
-      <Svg width={glyph} height={glyph} viewBox="0 0 24 24" fill="none">
-        <Path d={look.path} stroke={CATEGORY_INK} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      </Svg>
-    </IconBadge>
-  );
-}
 
 /** Expenses show their category tile; other types a tile for the type (income, transfer...). */
 function TypeBadge({ item }: { item: ListItem }) {
@@ -922,84 +945,8 @@ export function QuickAddScreen({
 }
 
 /** Safe areas, keyboard avoidance and the sheet's header row (close, title, optional action). */
-/**
- * Safe areas, keyboard avoidance and the sheet's header row (close, title, optional action).
- * With `onTitlePress` the title becomes a menu button ("New expense ▾") for changing the type.
- */
-export function SheetFrame({
-  title,
-  onClose,
-  action,
-  onTitlePress,
-  titleIcon,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  action?: ReactNode;
-  onTitlePress?: () => void;
-  /** The type's tile, shown inside the title so the type is stated once. */
-  titleIcon?: ReactNode;
-  children: ReactNode;
-}) {
-  const { colors } = useTheme();
-  return (
-    <SafeAreaView
-      edges={Platform.OS === "ios" ? ["bottom"] : ["top", "bottom"]}
-      style={[styles.fill, { backgroundColor: colors.background }]}
-    >
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={styles.sheetHeader}>
-          <IconButton label="Close" onPress={onClose} icon={<CancelIcon size={iconSize.sm} color={colors.text} />} />
-          <View style={styles.sheetTitleBox}>
-            {onTitlePress ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${title}. Change type`}
-                accessibilityHint="Choose expense, income, transfer or invest"
-                onPress={onTitlePress}
-                hitSlop={8}
-                style={({ pressed }) => [styles.titleMenu, titleIcon ? styles.titleMenuIcon : null, { backgroundColor: pressed ? colors.border : colors.surfaceMuted }]}
-              >
-                {titleIcon}
-                <Txt variant="heading" accessibilityRole="header" numberOfLines={1}>
-                  {title}
-                </Txt>
-                <ChevronIcon direction="down" size={18} color={colors.text} />
-              </Pressable>
-            ) : (
-              <View style={styles.titlePlain}>
-                {titleIcon}
-                <Txt variant="heading" accessibilityRole="header" numberOfLines={1} style={styles.sheetTitle}>
-                  {title}
-                </Txt>
-              </View>
-            )}
-          </View>
-          {action ?? <View style={styles.iconSpacer} />}
-        </View>
-        {children}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
-  );
-}
 
-export function Label({ text }: { text: string }) {
-  return (
-    <Txt variant="label" muted>
-      {text}
-    </Txt>
-  );
-}
 
-export function ErrorText({ text }: { text: string }) {
-  const { colors } = useTheme();
-  return (
-    <Txt variant="caption" color={colors.danger} accessibilityLiveRegion="assertive">
-      {text}
-    </Txt>
-  );
-}
 
 /** A dropdown field in the app's input style: optional leading icon, text, chevron. */
 export function SelectBox({
@@ -1131,6 +1078,17 @@ export function Keypad({ onPress, onClear }: { onPress: (key: KeypadKey) => void
 }
 
 const styles = StyleSheet.create({
+  voiceChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    minHeight: minTouch,
+    marginHorizontal: space.lg,
+    marginTop: space.md,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.md,
+    borderCurve: "continuous",
+  },
   fill: { flex: 1 },
   homeContent: { paddingBottom: 128 },
   overscroll: { position: "absolute", top: -1000, left: 0, right: 0, height: 1000 },
@@ -1187,12 +1145,6 @@ const styles = StyleSheet.create({
   monthText: { flex: 1, alignItems: "center" },
   iconSpacer: { width: 44, height: 44 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  sheetHeader: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.xs },
-  sheetTitle: { textAlign: "center" },
-  sheetTitleBox: { flex: 1, alignItems: "center" },
-  titleMenu: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40, paddingLeft: space.md, paddingRight: space.sm, borderRadius: radius.pill },
-  titleMenuIcon: { gap: space.sm, paddingLeft: 6 },
-  titlePlain: { flexDirection: "row", alignItems: "center", gap: space.sm },
   sheetBody: { paddingHorizontal: space.xl, paddingBottom: space.lg, gap: space.lg },
   amountBox: { alignItems: "center", paddingHorizontal: space.xl, paddingVertical: space.sm, gap: space.xs },
   amount: { fontSize: 48, lineHeight: 58 },

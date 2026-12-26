@@ -101,6 +101,16 @@ class TransactionService:
         page = rows[: filters.limit]
         return page, encode_cursor(page[-1].occurred_on, page[-1].id)
 
+    async def since_in_transaction(
+        self, user_id: uuid.UUID, start: date, types: tuple[str, ...]
+    ) -> list[Transaction]:
+        """For other modules: live transactions of `types` on or after `start` (newest first)."""
+        return await self._repo.since(user_id, start, types)
+
+    async def last_payment_method_in_transaction(self, user_id: uuid.UUID) -> str | None:
+        """For other modules: the payment method of the most recently entered expense."""
+        return await self._repo.last_payment_method(user_id)
+
     async def balances(self, user: CurrentUser, as_of: date | None) -> list[dict[str, Any]]:
         async with user_transaction(self._session, user.id):
             return await self.balances_in_transaction(user.id, as_of)

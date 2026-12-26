@@ -157,11 +157,32 @@ async def test_one_transaction_per_recurring_occurrence(
     admin_conn: asyncpg.Connection, owner: Owner
 ) -> None:
     rule = uuid.uuid4()
+    await admin_conn.execute(
+        "INSERT INTO app.recurring_transactions (id, user_id, server_seq, client_updated_at, type,"
+        " amount_paise, description, from_account_id, category_id, frequency, day_of_month,"
+        " start_on, next_occurrence_on, approval_mode)"
+        " VALUES ($1, $2, 1, now(), 'EXPENSE', 100, 'EMI', $3, $4, 'MONTHLY', 5,"
+        " '2026-08-01', '2026-08-05', 'AUTO')",
+        rule,
+        owner.user,
+        owner.bank,
+        owner.category,
+    )
     when = date(2026, 8, 5)
     await insert_tx(admin_conn, owner, recurring_transaction_id=rule, recurrence_occurrence_on=when)
     with pytest.raises(asyncpg.UniqueViolationError):
         await insert_tx(
             admin_conn, owner, recurring_transaction_id=rule, recurrence_occurrence_on=when
+        )
+
+
+async def test_an_occurrence_needs_its_rule(admin_conn: asyncpg.Connection, owner: Owner) -> None:
+    with pytest.raises(asyncpg.ForeignKeyViolationError):
+        await insert_tx(
+            admin_conn,
+            owner,
+            recurring_transaction_id=uuid.uuid4(),
+            recurrence_occurrence_on=date(2026, 8, 5),
         )
 
 

@@ -147,3 +147,23 @@ async def put_investment(
 ) -> TransactionOut:
     service = TransactionService(session)
     return _respond(await service.put_investment(user, transaction_id, body), response)
+
+
+@router.post("/transactions/{transaction_id}/approve", response_model=TransactionOut)
+async def approve(
+    transaction_id: uuid.UUID, user: AuthenticatedUser, session: SessionDep
+) -> TransactionOut:
+    """A recurring occurrence waiting for approval: count it from now on."""
+    return TransactionOut.model_validate(
+        await TransactionService(session).decide(user, transaction_id, approve=True)
+    )
+
+
+@router.post("/transactions/{transaction_id}/skip", response_model=TransactionOut)
+async def skip(
+    transaction_id: uuid.UUID, user: AuthenticatedUser, session: SessionDep
+) -> TransactionOut:
+    """A recurring occurrence waiting for approval: don't count it. It is not created again."""
+    return TransactionOut.model_validate(
+        await TransactionService(session).decide(user, transaction_id, approve=False)
+    )

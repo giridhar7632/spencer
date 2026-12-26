@@ -2,10 +2,12 @@ import { useMigrations } from "drizzle-orm/expo-sqlite/migrator";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { db } from "@/db/client";
+import { db, store } from "@/db/client";
+import { localDate } from "@/domain/dates";
+import { materialize } from "@/features/recurring";
 import migrations from "@/db/migrations/migrations";
 import { startSync } from "@/sync/runtime";
 import { ToastHost, Txt } from "@/ui/components";
@@ -17,7 +19,14 @@ export default function RootLayout() {
   const { success, error } = useMigrations(db, migrations);
   // Sync starts only once the tables exist; it is a no-op until the user signs in.
   useEffect(() => {
-    if (success) startSync();
+    if (!success) return;
+    // Regular payments due while the app was closed are added before anything is shown or synced.
+    materialize(store, localDate());
+    startSync();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") materialize(store, localDate()); // a new day may have started
+    });
+    return () => sub.remove();
   }, [success]);
   return (
     <SafeAreaProvider>
@@ -34,6 +43,8 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
             <Stack.Screen name="add" options={{ presentation: "modal" }} />
             <Stack.Screen name="entry" options={{ presentation: "modal" }} />
+            <Stack.Screen name="recurring" options={{ presentation: "modal" }} />
+            <Stack.Screen name="voice" options={{ presentation: "modal" }} />
           </Stack>
           <ToastHost />
         </>

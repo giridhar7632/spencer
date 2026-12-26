@@ -2459,6 +2459,24 @@
         "title": "PaymentMethodsOut",
         "type": "object"
       },
+      "PreviewOut": {
+        "description": "The next dates the rule will create (none while paused or after end_on).",
+        "properties": {
+          "dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dates"
+        ],
+        "title": "PreviewOut",
+        "type": "object"
+      },
       "PullOut": {
         "properties": {
           "changes": {
@@ -2661,6 +2679,357 @@
           "checks"
         ],
         "title": "ReadyResponse",
+        "type": "object"
+      },
+      "RecurringOut": {
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "approval_mode": {
+            "enum": [
+              "AUTO",
+              "REQUIRE_APPROVAL"
+            ],
+            "title": "Approval Mode",
+            "type": "string"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "day_of_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Of Month"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "end_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End On"
+          },
+          "frequency": {
+            "enum": [
+              "DAILY",
+              "MONTHLY"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "from_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Account Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "income_source_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Source Id"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "next_occurrence_on": {
+            "format": "date",
+            "title": "Next Occurrence On",
+            "type": "string"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UPI",
+                  "CARD",
+                  "CASH"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "start_on": {
+            "format": "date",
+            "title": "Start On",
+            "type": "string"
+          },
+          "to_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Account Id"
+          },
+          "type": {
+            "enum": [
+              "EXPENSE",
+              "INCOME",
+              "INVESTMENT",
+              "TRANSFER"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "amount_paise",
+          "currency",
+          "description",
+          "category_id",
+          "payment_method",
+          "from_account_id",
+          "to_account_id",
+          "income_source_id",
+          "frequency",
+          "day_of_month",
+          "start_on",
+          "end_on",
+          "next_occurrence_on",
+          "approval_mode",
+          "is_active",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RecurringOut",
+        "type": "object"
+      },
+      "RecurringPut": {
+        "additionalProperties": false,
+        "description": "A whole rule. Leave the account out to use the payment method's default account.\n\n`next_occurrence_on` is a cache the server computes. A phone that already created the due\noccurrences offline sends its value so the server doesn't create them again.",
+        "properties": {
+          "amount_paise": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000000000.0,
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "approval_mode": {
+            "default": "AUTO",
+            "enum": [
+              "AUTO",
+              "REQUIRE_APPROVAL"
+            ],
+            "title": "Approval Mode",
+            "type": "string"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "day_of_month": {
+            "anyOf": [
+              {
+                "maximum": 31.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Of Month"
+          },
+          "description": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "end_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End On"
+          },
+          "frequency": {
+            "enum": [
+              "DAILY",
+              "MONTHLY"
+            ],
+            "title": "Frequency",
+            "type": "string"
+          },
+          "from_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Account Id"
+          },
+          "income_source_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Source Id"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "next_occurrence_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Occurrence On"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UPI",
+                  "CARD",
+                  "CASH"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "start_on": {
+            "format": "date",
+            "title": "Start On",
+            "type": "string"
+          },
+          "to_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Account Id"
+          },
+          "type": {
+            "enum": [
+              "EXPENSE",
+              "INCOME",
+              "INVESTMENT",
+              "TRANSFER"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "amount_paise",
+          "description",
+          "frequency",
+          "start_on"
+        ],
+        "title": "RecurringPut",
         "type": "object"
       },
       "RefundPut": {
@@ -3986,6 +4355,195 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VoiceExtractIn": {
+        "additionalProperties": false,
+        "properties": {
+          "timezone": {
+            "maxLength": 64,
+            "title": "Timezone",
+            "type": "string"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "transcript": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Transcript",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transcript",
+          "today",
+          "timezone"
+        ],
+        "title": "VoiceExtractIn",
+        "type": "object"
+      },
+      "VoiceExtractOut": {
+        "properties": {
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceProposal"
+            },
+            "title": "Proposals",
+            "type": "array"
+          },
+          "quota_remaining": {
+            "title": "Quota Remaining",
+            "type": "integer"
+          },
+          "unparsed_fragments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unparsed Fragments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "proposals",
+          "unparsed_fragments",
+          "quota_remaining"
+        ],
+        "title": "VoiceExtractOut",
+        "type": "object"
+      },
+      "VoiceProposal": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "duplicate_of": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Of"
+          },
+          "flags": {
+            "items": {
+              "enum": [
+                "needs_category",
+                "date_adjusted",
+                "method_inferred",
+                "possible_duplicate",
+                "needs_refund_target"
+              ],
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "occurred_on": {
+            "format": "date",
+            "title": "Occurred On",
+            "type": "string"
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "UPI",
+                  "CARD",
+                  "CASH"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Method"
+          },
+          "refund_of_transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Of Transaction Id"
+          },
+          "type": {
+            "enum": [
+              "EXPENSE",
+              "INCOME",
+              "REFUND"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "amount_paise",
+          "description",
+          "category_id",
+          "category_name",
+          "payment_method",
+          "account_id",
+          "occurred_on",
+          "confidence"
+        ],
+        "title": "VoiceProposal",
         "type": "object"
       }
     },
@@ -6097,6 +6655,301 @@
         ]
       }
     },
+    "/api/v1/recurring": {
+      "get": {
+        "operationId": "list_rules_api_v1_recurring_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RecurringOut"
+                  },
+                  "title": "Response List Rules Api V1 Recurring Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Rules",
+        "tags": [
+          "recurring"
+        ]
+      }
+    },
+    "/api/v1/recurring/{rule_id}": {
+      "delete": {
+        "operationId": "delete_rule_api_v1_recurring__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Rule",
+        "tags": [
+          "recurring"
+        ]
+      },
+      "put": {
+        "description": "Create or replace. Changing the schedule affects future occurrences only.",
+        "operationId": "put_rule_api_v1_recurring__rule_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringOut"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Rule",
+        "tags": [
+          "recurring"
+        ]
+      }
+    },
+    "/api/v1/recurring/{rule_id}/pause": {
+      "post": {
+        "operationId": "pause_rule_api_v1_recurring__rule_id__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pause Rule",
+        "tags": [
+          "recurring"
+        ]
+      }
+    },
+    "/api/v1/recurring/{rule_id}/preview": {
+      "get": {
+        "operationId": "preview_rule_api_v1_recurring__rule_id__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": 6,
+              "maximum": 24,
+              "minimum": 1,
+              "title": "Count",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Rule",
+        "tags": [
+          "recurring"
+        ]
+      }
+    },
+    "/api/v1/recurring/{rule_id}/resume": {
+      "post": {
+        "description": "Continues from today. The paused period is not filled in.",
+        "operationId": "resume_rule_api_v1_recurring__rule_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resume Rule",
+        "tags": [
+          "recurring"
+        ]
+      }
+    },
     "/api/v1/reports/monthly": {
       "get": {
         "description": "Headline figures for recent months, newest first, starting from the current month.",
@@ -6839,6 +7692,55 @@
         ]
       }
     },
+    "/api/v1/transactions/{transaction_id}/approve": {
+      "post": {
+        "description": "A recurring occurrence waiting for approval: count it from now on.",
+        "operationId": "approve_api_v1_transactions__transaction_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transaction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transaction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
     "/api/v1/transactions/{transaction_id}/refunds/{refund_id}": {
       "put": {
         "description": "Refunds of one expense may not add up to more than the expense.",
@@ -6913,6 +7815,55 @@
           }
         ],
         "summary": "Put Refund",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/api/v1/transactions/{transaction_id}/skip": {
+      "post": {
+        "description": "A recurring occurrence waiting for approval: don't count it. It is not created again.",
+        "operationId": "skip_api_v1_transactions__transaction_id__skip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transaction_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transaction Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Skip",
         "tags": [
           "transactions"
         ]
@@ -7138,6 +8089,62 @@
         "summary": "Put Trip",
         "tags": [
           "trips"
+        ]
+      }
+    },
+    "/api/v1/voice/extract": {
+      "post": {
+        "description": "Turns a transcript into proposals for review. Saves nothing and never logs the text.",
+        "operationId": "extract_api_v1_voice_extract_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceExtractIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceExtractOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Daily voice limit reached (VOICE_QUOTA_EXCEEDED)"
+          },
+          "502": {
+            "description": "The model's answer was unusable (VOICE_BAD_OUTPUT)"
+          },
+          "503": {
+            "description": "VOICE_UNAVAILABLE (retry later) or VOICE_NOT_CONFIGURED"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Extract",
+        "tags": [
+          "voice"
         ]
       }
     }

@@ -11,7 +11,8 @@ import * as schema from "@/db/schema";
 import { uuid7 } from "@/domain/ids";
 import { newExpenseDraft, saveExpense } from "@/features/expenses";
 import { newEntryDraft, saveEntry } from "@/features/entries";
-import { goTo, loadDraft, saveAccounts, saveCategories } from "@/features/onboarding-logic";
+import { goTo, loadDraft, saveAccounts, saveCategories, saveRules } from "@/features/onboarding-logic";
+import { materialize } from "@/features/recurring";
 import { type Database, Store } from "@/repositories";
 import { createSyncApi } from "@/sync/api";
 import { SyncEngine } from "@/sync/engine";
@@ -36,8 +37,12 @@ run("sync against the real backend", () => {
 
   test("phone A's offline data reaches the server and a fresh phone B gets all of it", async () => {
     const a = phone();
-    const draft = saveAccounts(a, goTo(a, loadDraft(a), 1), TODAY);
-    saveCategories(a, draft);
+    let draft = saveAccounts(a, goTo(a, loadDraft(a), 1), TODAY);
+    draft = saveCategories(a, draft);
+    // A SIP due yesterday... and today: the phone adds the occurrence itself, offline.
+    const day = String(Number(TODAY.slice(8, 10)));
+    saveRules(a, { ...draft, rules: { ...draft.rules, sip: { ...draft.rules.sip, amount: "5000", day, mode: "AUTO" } } }, TODAY);
+    expect(materialize(a, TODAY)).toBe(1);
     const food = a.categories().find((c) => c.name === "Food")!.id;
     const lunch = saveExpense(a, { ...newExpenseDraft(a, TODAY), amount: "450", categoryId: food, description: "Lunch" }, TODAY);
     expect(lunch.ok).toBe(true);
@@ -47,8 +52,7 @@ run("sync against the real backend", () => {
     const report = await new SyncEngine(a, api, auth).run();
     expect(report.message ?? report.status).toBe("synced");
     expect(report.failed).toBe(0);
-    // Only the recurring rules wait (the server supports them from Task 12).
-    expect(a.outbox().every((o) => o.entity === "recurring_transaction")).toBe(true);
+    expect(a.outbox()).toEqual([]);
     expect(a.db.select().from(schema.transactions).all().every((t) => t.syncStatus === "synced")).toBe(true);
 
     const b = phone();
@@ -59,8 +63,11 @@ run("sync against the real backend", () => {
     const txs = b.db.select().from(schema.transactions).all();
     expect(txs.map((t) => [t.type, t.amountPaise, t.description]).sort()).toEqual([
       ["EXPENSE", 45000, "Lunch"],
+      ["INVESTMENT", 500000, "SIP"],
       ["TRANSFER", 200000, "Cash withdrawal"],
     ]);
+    expect(b.recurring().map((r) => [r.description, r.nextOccurrenceOn > TODAY])).toEqual([["SIP", true]]);
+    expect(materialize(b, TODAY)).toBe(0); // the occurrence came down with the same id
     expect(Number(getMeta(b, "pull_cursor"))).toBeGreaterThan(0);
 
     // B signs in later with the same defaults created offline: names collide and are remapped.

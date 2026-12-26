@@ -280,7 +280,14 @@ export function validateEntry(
 
 export type EntryResult = { ok: true; transaction: Transaction } | { ok: false; errors: EntryErrors };
 
-export function saveEntry(store: Store, draft: EntryDraft, today: string, id?: string, preset?: TransferPreset): EntryResult {
+export function saveEntry(
+  store: Store,
+  draft: EntryDraft,
+  today: string,
+  id?: string,
+  preset?: TransferPreset,
+  source: Transaction["source"] = "MANUAL",
+): EntryResult {
   const existing = id ? store.transaction(id) : undefined;
   if (id && (!existing || existing.deletedAt)) return { ok: false, errors: { amount: "This entry was deleted." } };
   const result = validateEntry(store, draft, today, id, preset);
@@ -289,7 +296,7 @@ export function saveEntry(store: Store, draft: EntryDraft, today: string, id?: s
     ...result.values,
     id,
     status: existing?.status ?? "POSTED",
-    source: existing?.source ?? "MANUAL",
+    source: existing?.source ?? source,
   });
   return { ok: true, transaction };
 }

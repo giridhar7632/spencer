@@ -26,6 +26,8 @@ SELF_ROUTES = {
     # Sync reads and writes only the caller's rows; tests/sync covers pushing another user's id.
     ("POST", "/api/v1/sync/push"),
     ("GET", "/api/v1/sync/pull"),
+    # Voice reads only the caller's categories, defaults and recent rows; it writes nothing.
+    ("POST", "/api/v1/voice/extract"),
 }
 
 
@@ -39,6 +41,7 @@ class Victim:
     income_source: str
     transaction: str
     import_batch: str
+    rule: str
 
 
 async def make_victim(api: httpx.AsyncClient, bob: dict[str, str]) -> Victim:
@@ -79,7 +82,24 @@ async def make_victim(api: httpx.AsyncClient, bob: dict[str, str]) -> Victim:
         json={"mapping": batch["column_mapping"], "options": batch["options"]},
     )
     await api.post(f"/api/v1/imports/{batch['id']}/validate", headers=bob)
-    return Victim(acct["id"], cat["id"], trip["id"], src["id"], tx["id"], batch["id"])
+    rule = (
+        await api.put(
+            f"/api/v1/recurring/{new_id()}",
+            headers=bob,
+            json={
+                "type": "EXPENSE",
+                "amount_paise": 2_500_000,
+                "description": "bob loan",
+                "category_id": cat["id"],
+                "payment_method": "UPI",
+                "frequency": "MONTHLY",
+                "day_of_month": 10,
+                "start_on": "2026-08-01",
+                "approval_mode": "REQUIRE_APPROVAL",
+            },
+        )
+    ).json()
+    return Victim(acct["id"], cat["id"], trip["id"], src["id"], tx["id"], batch["id"], rule["id"])
 
 
 def expense_using(v: Victim, **kw: str) -> dict[str, Any]:
@@ -331,6 +351,67 @@ CASES += [
 ]
 
 
+RULES = "/api/v1/recurring"
+CASES += [
+    case("GET", RULES, lambda c, h, v: c.get(RULES, headers=h), 200, leak=True),
+    case(
+        "DELETE",
+        RULES + "/{rule_id}",
+        lambda c, h, v: c.delete(f"{RULES}/{v.rule}", headers=h),
+        404,
+    ),
+    case(
+        "POST",
+        RULES + "/{rule_id}/pause",
+        lambda c, h, v: c.post(f"{RULES}/{v.rule}/pause", headers=h),
+        404,
+    ),
+    case(
+        "POST",
+        RULES + "/{rule_id}/resume",
+        lambda c, h, v: c.post(f"{RULES}/{v.rule}/resume", headers=h),
+        404,
+    ),
+    case(
+        "GET",
+        RULES + "/{rule_id}/preview",
+        lambda c, h, v: c.get(f"{RULES}/{v.rule}/preview", headers=h),
+        404,
+    ),
+    # Overwriting bob's rule id, or a new rule paid from bob's account, must be refused.
+    case(
+        "PUT",
+        RULES + "/{rule_id}",
+        lambda c, h, v: c.put(
+            f"{RULES}/{v.rule}",
+            headers=h,
+            json={
+                "type": "INCOME",
+                "amount_paise": 1,
+                "description": "x",
+                "to_account_id": v.account,
+                "frequency": "DAILY",
+                "start_on": "2026-08-01",
+            },
+        ),
+        409,
+        422,
+    ),
+    case(
+        "POST",
+        LEDGER + "/{transaction_id}/approve",
+        lambda c, h, v: c.post(f"{LEDGER}/{v.transaction}/approve", headers=h),
+        404,
+    ),
+    case(
+        "POST",
+        LEDGER + "/{transaction_id}/skip",
+        lambda c, h, v: c.post(f"{LEDGER}/{v.transaction}/skip", headers=h),
+        404,
+    ),
+]
+
+
 # Analytics and reports take no record ids: alice must simply see none of bob's money. Bob's
 # lunch (₹450 = 45000 paise) is in August 2026, so any leak would show up as 45000.
 def no_bob_money(path: str) -> Attack:
@@ -509,7 +590,7 @@ async def test_alice_cannot_reach_bobs_data(
 
 def bob_names_absent(text: str) -> bool:
     # Error bodies must not echo bob's record contents.
-    names = ("HDFC Savings", "Goa", "Salary", "bob lunch", "bob secret")
+    names = ("HDFC Savings", "Goa", "Salary", "bob lunch", "bob secret", "bob loan")
     return all(name not in text for name in names)
 
 
@@ -523,6 +604,7 @@ async def snapshot(conn: asyncpg.Connection) -> list[tuple[Any, ...]]:
         "income_sources",
         "payment_method_defaults",
         "transactions",
+        "recurring_transactions",
     ):
         rows += [
             (table, *r.values())

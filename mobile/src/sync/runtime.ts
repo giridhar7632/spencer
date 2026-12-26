@@ -10,7 +10,8 @@ import { addDatabaseChangeListener } from "expo-sqlite";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { store } from "@/db/client";
-import { createSyncApi } from "./api";
+import { processVoiceDrafts, type ProcessResult } from "@/features/voice";
+import { createSyncApi, createVoiceApi } from "./api";
 import { SyncEngine, type SyncStatus } from "./engine";
 import { getMeta, pendingCount, setMeta, wipeAll } from "./local";
 import { apiUrl, authConfigured, authPort, currentEmail, signOutSession } from "./session";
@@ -51,6 +52,7 @@ export function useSyncState(): SyncState {
 }
 
 const api = createSyncApi(apiUrl || "http://localhost");
+const voiceApi = createVoiceApi(apiUrl || "http://localhost");
 const engine = new SyncEngine(store, api, authPort);
 
 const DEBOUNCE_MS = 2_000;
@@ -105,11 +107,15 @@ export function startSync(): void {
     if (now && !online) {
       engine.resetBackoff();
       void syncNow();
+      void readVoiceNotes();
     }
     online = now;
   });
   AppState.addEventListener("change", (s) => {
-    if (s === "active") void syncNow();
+    if (s === "active") {
+      void syncNow();
+      void readVoiceNotes();
+    }
   });
   addDatabaseChangeListener(({ tableName }) => {
     if (tableName === "outbox" && state.signedIn && !running) schedule(DEBOUNCE_MS);
@@ -118,7 +124,27 @@ export function startSync(): void {
     const token = await authPort.token();
     update({ signedIn: Boolean(token && getMeta(store, "bound_user_id")) });
     void syncNow();
+    void readVoiceNotes();
   })();
+}
+
+// ---- voice notes ---------------------------------------------------------------------------
+
+const VOICE_RETRY_MS = 60_000;
+let voiceTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Read queued voice notes now. Called after a note is saved and on the same triggers as sync
+ * (start, reconnect, foreground). A busy server gets one more try a minute later.
+ */
+export async function readVoiceNotes(): Promise<ProcessResult> {
+  if (!state.signedIn) return { read: 0, stopped: "signed-out" };
+  if (voiceTimer) clearTimeout(voiceTimer);
+  voiceTimer = null;
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata";
+  const result = await processVoiceDrafts(store, { api: voiceApi, token: () => authPort.token(), timezone });
+  if (result.stopped === "unavailable") voiceTimer = setTimeout(() => void readVoiceNotes(), VOICE_RETRY_MS);
+  return result;
 }
 
 // ---- account actions -----------------------------------------------------------------------
@@ -144,6 +170,7 @@ export async function bindAccount(): Promise<string | null> {
     setMeta(store, "bound_email", email);
     update({ signedIn: true, email });
     void syncNow();
+    void readVoiceNotes();
     return null;
   } catch {
     await signOutSession();

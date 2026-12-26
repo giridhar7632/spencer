@@ -13,6 +13,7 @@ from app.modules.sync import models as sync_models
 from app.modules.transactions import models as transactions_models
 from app.modules.trips import models as trips_models
 from app.modules.users import models as users_models
+from app.modules.voice import models as voice_models
 
 __all__ = [
     "accounts_models",
@@ -25,4 +26,5 @@ __all__ = [
     "transactions_models",
     "trips_models",
     "users_models",
+    "voice_models",
 ]

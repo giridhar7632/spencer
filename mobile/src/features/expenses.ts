@@ -102,8 +102,17 @@ export function draftFromTransaction(store: Store, tx: Transaction): ExpenseDraf
 
 export type SaveResult = { ok: true; transaction: Transaction } | { ok: false; errors: ExpenseErrors };
 
-/** Validate and save a new expense (no id) or an edit (id). Remembers the payment method. */
-export function saveExpense(store: Store, draft: ExpenseDraft, today: string, id?: string): SaveResult {
+/**
+ * Validate and save a new expense (no id) or an edit (id). Remembers the payment method.
+ * `source` applies to new rows only (voice entry passes "VOICE"); an edit keeps the original.
+ */
+export function saveExpense(
+  store: Store,
+  draft: ExpenseDraft,
+  today: string,
+  id?: string,
+  source: Transaction["source"] = "MANUAL",
+): SaveResult {
   const existing = id ? store.transaction(id) : undefined;
   if (id && (!existing || existing.deletedAt)) {
     return { ok: false, errors: { amount: "This expense was deleted." } };
@@ -119,7 +128,7 @@ export function saveExpense(store: Store, draft: ExpenseDraft, today: string, id
       ...result.values,
       id,
       status: existing?.status ?? "POSTED",
-      source: existing?.source ?? "MANUAL", // an edit keeps where the row came from
+      source: existing?.source ?? source, // an edit keeps where the row came from
     });
     s.setSetting(LAST_METHOD, draft.paymentMethod);
     return row;

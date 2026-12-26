@@ -1,8 +1,9 @@
 """The sync protocol end to end (plan section 8 and the sync row of section 20)."""
 
 import asyncio
+import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import asyncpg
@@ -10,6 +11,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from app.modules.recurring.schedule import occurrence_id
 from app.worker import purge_processed_operations
 from tests.helpers import new_id
 
@@ -379,17 +381,74 @@ async def test_service_rules_apply_to_deletes(api: httpx.AsyncClient, as_user: H
     assert refused["error"]["code"] == "CATEGORY_IN_USE"
 
 
-async def test_recurring_rules_wait_until_supported(
-    api: httpx.AsyncClient, as_user: Headers
+async def test_rules_and_phone_made_occurrences_sync(
+    api: httpx.AsyncClient, as_user: Headers, admin_conn: asyncpg.Connection
 ) -> None:
-    [result] = await push(
-        api, as_user("alice"), op("recurring_transaction", new_id(), {"type": "EXPENSE"})
-    )
-    assert result["error"] == {
-        "code": "ENTITY_NOT_SUPPORTED",
-        "retryable": True,
-        "detail": "This kind of record cannot be synced yet",
+    """A phone offline creates a rule and its first occurrence (deterministic id, pending)."""
+    h = as_user("alice")
+    account_id, category_id = await setup(api, h)
+    rule_id = new_id()
+    rule = {
+        "type": "EXPENSE",
+        "amount_paise": 2_500_000,
+        "description": "Home loan EMI",
+        "category_id": category_id,
+        "payment_method": "UPI",
+        "from_account_id": account_id,
+        "frequency": "MONTHLY",
+        "day_of_month": 10,
+        "start_on": "2026-08-01",
+        "next_occurrence_on": "2026-09-10",
+        "approval_mode": "REQUIRE_APPROVAL",
+        "is_active": True,
+        "sync_status": "pending",
     }
+    occ_id = str(occurrence_id(uuid.UUID(rule_id), date(2026, 8, 10)))
+    occurrence = expense(
+        account_id,
+        category_id,
+        2_500_000,
+        description="Home loan EMI",
+        occurred_on="2026-08-10",
+        status="PENDING_APPROVAL",
+        source="RECURRING",
+        recurring_transaction_id=rule_id,
+        recurrence_occurrence_on="2026-08-10",
+    )
+    results = await push(
+        api, h, op("recurring_transaction", rule_id, rule), op("transaction", occ_id, occurrence)
+    )
+    assert [r["status"] for r in results] == ["applied", "applied"]
+    row = await admin_conn.fetchrow(
+        "SELECT status, source, next_occurrence_on FROM app.transactions t "
+        "JOIN app.recurring_transactions r ON r.id = t.recurring_transaction_id WHERE t.id = $1",
+        occ_id,
+    )
+    assert (row["status"], row["source"], str(row["next_occurrence_on"])) == (
+        "PENDING_APPROVAL",
+        "RECURRING",
+        "2026-09-10",
+    )
+
+    # Approving on the phone syncs the status.
+    [approved] = await push(
+        api, h, op("transaction", occ_id, {**occurrence, "status": "POSTED"}, base=1)
+    )
+    assert approved["status"] == "applied"
+    assert (
+        await admin_conn.fetchval("SELECT status FROM app.transactions WHERE id = $1", occ_id)
+        == "POSTED"
+    )
+
+    # An occurrence id that isn't derived from (rule, date) is refused.
+    [forged] = await push(api, h, op("transaction", new_id(), occurrence))
+    assert forged["error"]["code"] == "OCCURRENCE_ID_MISMATCH"
+    # An occurrence of a rule the server doesn't have yet waits for it.
+    ghost_rule = new_id()
+    ghost = {**occurrence, "recurring_transaction_id": ghost_rule}
+    ghost_id = str(occurrence_id(uuid.UUID(ghost_rule), date(2026, 8, 10)))
+    [waiting] = await push(api, h, op("transaction", ghost_id, ghost))
+    assert waiting["error"]["code"] == "SYNC_DEPENDENCY_MISSING"
 
 
 async def test_another_users_id_is_refused_and_invisible(
