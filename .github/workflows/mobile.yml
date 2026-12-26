@@ -1,0 +1,41 @@
+name: mobile
+
+on:
+  push:
+    branches: [main]
+    paths: ["mobile/**", "shared/**", ".github/workflows/mobile.yml"]
+  pull_request:
+    paths: ["mobile/**", "shared/**", ".github/workflows/mobile.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      # TODO(task 16): pin third-party actions to commit SHAs (plan section 22).
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Logic tests (domain, repositories, onboarding)
+        run: npm test -- --ci
+      - name: Migrations match the schema
+        run: |
+          npx drizzle-kit generate --name ci-check
+          git diff --exit-code -- src/db/migrations || (echo "schema.ts changed without npm run db:generate" && exit 1)
