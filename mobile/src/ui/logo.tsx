@@ -27,7 +27,7 @@ export function LogoMark({ size = 48 }: { size?: number }) {
 }
 
 /** Mark + "spencer". `stacked` puts the wordmark under the mark, as in the brand artwork. */
-export function Logo({ size = 40, stacked = false }: { size?: number; stacked?: boolean }) {
+export function Logo({ size = 40, stacked = false, wordColor }: { size?: number; stacked?: boolean; wordColor?: string }) {
   const { colors } = useTheme();
   return (
     <View
@@ -37,7 +37,7 @@ export function Logo({ size = 40, stacked = false }: { size?: number; stacked?: 
       accessibilityLabel="Spencer"
     >
       <LogoMark size={size} />
-      <Text style={[styles.word, { fontSize: stacked ? size * 0.36 : size * 0.7, color: colors.heading }]}>spencer</Text>
+      <Text style={[styles.word, { fontSize: stacked ? size * 0.36 : size * 0.7, color: wordColor ?? colors.heading }]}>spencer</Text>
     </View>
   );
 }

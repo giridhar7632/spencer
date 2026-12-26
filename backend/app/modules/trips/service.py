@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,17 +34,55 @@ class TripService:
             return await self._repo.list_all(user.id)
 
     async def put(self, user: CurrentUser, trip_id: uuid.UUID, body: TripPut) -> tuple[Trip, bool]:
-        values = body.model_dump()
         async with user_transaction(self._session, user.id):
-            existing = await self._repo.get(user.id, trip_id, include_deleted=True, lock=True)
-            if existing is None:
-                return await self._repo.save(user.id, Trip(id=trip_id, **values), is_new=True), True
-            restored = existing.deleted_at is not None
-            changed = self._repo.apply_changes(existing, values)
-            if not (changed or restored):
-                return existing, False  # idempotent replay
-            existing.deleted_at = None  # a PUT for a deleted id restores it
-            return await self._repo.save(user.id, existing, is_new=False), False
+            return await self.upsert_in_transaction(user.id, trip_id, body)
+
+    # ---- sync (called inside the caller's transaction) ------------------------------------
+
+    async def upsert_in_transaction(
+        self,
+        user_id: uuid.UUID,
+        trip_id: uuid.UUID,
+        body: TripPut,
+        client_updated_at: datetime | None = None,
+    ) -> tuple[Trip, bool]:
+        values = body.model_dump()
+        existing = await self._repo.get(user_id, trip_id, include_deleted=True, lock=True)
+        if existing is None:
+            saved = await self._repo.save(
+                user_id,
+                Trip(id=trip_id, **values),
+                is_new=True,
+                client_updated_at=client_updated_at,
+            )
+            return saved, True
+        restored = existing.deleted_at is not None
+        changed = self._repo.apply_changes(existing, values)
+        if not (changed or restored):
+            return existing, False  # idempotent replay
+        existing.deleted_at = None  # a PUT for a deleted id restores it
+        saved = await self._repo.save(
+            user_id, existing, is_new=False, client_updated_at=client_updated_at
+        )
+        return saved, False
+
+    async def delete_in_transaction(
+        self, user_id: uuid.UUID, trip_id: uuid.UUID, client_updated_at: datetime | None = None
+    ) -> Trip | None:
+        """Tombstone. Transactions keep pointing at it (history stays intact)."""
+        trip = await self._repo.get(user_id, trip_id, lock=True)
+        if trip is None:
+            return None
+        trip.deleted_at = utcnow()
+        return await self._repo.save(
+            user_id, trip, is_new=False, client_updated_at=client_updated_at
+        )
+
+    async def get_for_sync(self, user_id: uuid.UUID, trip_id: uuid.UUID) -> Trip | None:
+        return await self._repo.get(user_id, trip_id, include_deleted=True, lock=True)
+
+    async def changes_since(self, user_id: uuid.UUID, cursor: int, limit: int) -> list[Trip]:
+        return await self._repo.changes_since(user_id, cursor, limit)
 
     async def patch(self, user: CurrentUser, trip_id: uuid.UUID, body: TripPatch) -> Trip:
         changes = {name: getattr(body, name) for name in body.model_fields_set}

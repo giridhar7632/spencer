@@ -59,6 +59,24 @@ class TransactionPut(_Common):
     source: ClientSource = "MANUAL"
 
 
+class OccurrencePut(_Common):
+    """An occurrence of a recurring rule, as a phone that created it offline sends it.
+
+    Its id must be the deterministic occurrence id for (rule, date). The phone also sends status
+    changes from approving or skipping it.
+    """
+
+    type: TransactionType
+    category_id: uuid.UUID | None = None
+    payment_method: PaymentMethod | None = None
+    from_account_id: uuid.UUID | None = None
+    to_account_id: uuid.UUID | None = None
+    income_source_id: uuid.UUID | None = None
+    recurring_transaction_id: uuid.UUID
+    recurrence_occurrence_on: OccurredOn
+    status: Literal["POSTED", "PENDING_APPROVAL", "SKIPPED"] = "POSTED"
+
+
 class TransactionPatch(BaseModel):
     """Partial update. Changing `payment_method` without sending an account re-infers it."""
 

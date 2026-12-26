@@ -1,0 +1,35 @@
+{
+  "description": "Nothing before start_on or after end_on; the next date never precedes start_on.",
+  "rule": {
+    "frequency": "MONTHLY",
+    "day_of_month": 5,
+    "start_on": "2026-08-10",
+    "end_on": "2026-12-05"
+  },
+  "windows": [
+    {
+      "from": "2026-07-01",
+      "to": "2027-03-01",
+      "expected": [
+        "2026-09-05",
+        "2026-10-05",
+        "2026-11-05",
+        "2026-12-05"
+      ]
+    }
+  ],
+  "next": [
+    {
+      "after": "2026-07-01",
+      "expected": "2026-09-05"
+    },
+    {
+      "after": "2026-08-04",
+      "expected": "2026-09-05"
+    },
+    {
+      "after": "2026-12-05",
+      "expected": "2027-01-05"
+    }
+  ]
+}

@@ -98,3 +98,4 @@ export function formatTypedAmount(text: string): string {
   const grouped = indianGrouping(BigInt(whole || "0"));
   return `₹${grouped}${fraction === undefined ? "" : `.${fraction}`}`;
 }
+

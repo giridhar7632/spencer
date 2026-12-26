@@ -1,0 +1,21 @@
+{
+  "description": "uuid5 occurrence ids: the phone and the server must produce these exactly.",
+  "namespace": "ef5eacaf-edb0-567e-8134-aac55f73cf2e",
+  "ids": [
+    {
+      "rule_id": "01a2b197-9549-70ff-b6d9-963fae49d189",
+      "on": "2026-08-05",
+      "id": "db0b0553-0e1f-5ace-b7e9-e97f450bb0f5"
+    },
+    {
+      "rule_id": "01a2b197-9549-70ff-b6d9-963fae49d189",
+      "on": "2026-09-05",
+      "id": "1c9163d1-7f7d-5d30-911f-9721b1db747c"
+    },
+    {
+      "rule_id": "00000000-0000-7000-8000-000000000001",
+      "on": "2028-02-29",
+      "id": "cee6dfbf-36b3-5fdd-a5e0-5c1bfb217168"
+    }
+  ]
+}

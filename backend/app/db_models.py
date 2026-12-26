@@ -7,6 +7,9 @@ from app.modules.accounts import models as accounts_models
 from app.modules.categories import models as categories_models
 from app.modules.imports import models as imports_models
 from app.modules.income import models as income_models
+from app.modules.jobs import models as jobs_models
+from app.modules.recurring import models as recurring_models
+from app.modules.sync import models as sync_models
 from app.modules.transactions import models as transactions_models
 from app.modules.trips import models as trips_models
 from app.modules.users import models as users_models
@@ -16,6 +19,9 @@ __all__ = [
     "categories_models",
     "imports_models",
     "income_models",
+    "jobs_models",
+    "recurring_models",
+    "sync_models",
     "transactions_models",
     "trips_models",
     "users_models",

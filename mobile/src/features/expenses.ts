@@ -2,7 +2,8 @@
  * Quick add, edit, delete and the transaction list. Reads and writes go through the Store;
  * the rules live in domain/expense.ts. No React here, so all of it runs in Jest.
  */
-import { and, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { accounts, categories, transactions } from "@/db/schema";
 import type { Transaction } from "@/db/schema";
 import { addDays, monthOf, monthRange } from "@/domain/dates";
@@ -16,7 +17,9 @@ import {
   validateExpense,
 } from "@/domain/expense";
 import { type PaymentMethod, PAYMENT_METHODS } from "@/domain/inference";
-import { amountInputText } from "@/domain/money";
+import { amountInputText, formatInr, parseAmountInput } from "@/domain/money";
+import { balances, monthFigures } from "@/features/analytics";
+import { deleteTransaction, refundedTotal } from "@/features/entries";
 import type { Store } from "@/repositories";
 
 const LAST_METHOD = "quickAdd.lastPaymentMethod";
@@ -107,6 +110,10 @@ export function saveExpense(store: Store, draft: ExpenseDraft, today: string, id
   }
   const result = validateExpense(draft, expenseContext(store, today, existing?.categoryId));
   if (!result.ok) return result;
+  const refunded = id ? refundedTotal(store, id) : 0;
+  if (refunded > (parseAmountInput(draft.amount) ?? 0)) {
+    return { ok: false, errors: { amount: `Refunds already total ${formatInr(refunded)}; the amount can't be lower` } };
+  }
   const transaction = store.batch((s) => {
     const row = s.save("transaction", {
       ...result.values,
@@ -125,12 +132,12 @@ export function undoAdd(store: Store, id: string): void {
   store.discard("transaction", id);
 }
 
-/** Delete (a tombstone, so the server and other devices learn about it). */
+/** Delete (a tombstone, so the server and other devices learn about it). Throws HasRefundsError. */
 export function deleteExpense(store: Store, id: string): void {
-  store.remove("transaction", id);
+  deleteTransaction(store, id);
 }
 
-/** Undo a delete: bring the same row back with the same values. */
+/** Undo a delete (any transaction type): bring the same row back with the same values. */
 export function restoreExpense(store: Store, tx: Transaction): void {
   store.save("transaction", {
     id: tx.id,
@@ -157,42 +164,51 @@ export function restoreExpense(store: Store, tx: Transaction): void {
 
 // ---- totals ----------------------------------------------------------------------------------
 
-const spending = and(
-  isNull(transactions.deletedAt),
-  eq(transactions.type, "EXPENSE"),
-  eq(transactions.status, "POSTED"),
-);
+const posted = and(isNull(transactions.deletedAt), eq(transactions.status, "POSTED"));
 
+/** Net spending (expenses minus refunds) between two dates, both inclusive. */
 export function spentBetween(store: Store, start: string, end: string): number {
   const row = store.db
-    .select({ total: sql<number>`coalesce(sum(${transactions.amountPaise}), 0)` })
+    .select({
+      total: sql<number>`coalesce(sum(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.amountPaise} ELSE -${transactions.amountPaise} END), 0)`,
+    })
     .from(transactions)
-    .where(and(spending, gte(transactions.occurredOn, start), lte(transactions.occurredOn, end)))
+    .where(and(posted, inArray(transactions.type, ["EXPENSE", "REFUND"]), gte(transactions.occurredOn, start), lte(transactions.occurredOn, end)))
     .get();
   return Number(row?.total ?? 0);
 }
 
 export interface MonthSummary {
   month: string;
+  /** Net spending this month (expenses minus refunds), as on the server. */
   spentPaise: number;
+  incomePaise: number;
+  investedPaise: number;
+  /** Income minus net spending; investments count as saved. */
+  savedPaise: number;
   todayPaise: number;
   /** Days this month with at least one expense, and days of the month so far. */
   loggedDays: number;
   daysSoFar: number;
 }
 
-/** Spending for the month of `today`, today's spending and how many days have entries. */
+/** The month of `today`: spending, income, investments, savings and today's spending. */
 export function monthSummary(store: Store, today: string): MonthSummary {
   const month = monthOf(today);
   const { start } = monthRange(month);
+  const f = monthFigures(store, month);
+  const spent = f.expenseGross - f.refunds;
   const days = store.db
     .select({ n: sql<number>`count(distinct ${transactions.occurredOn})` })
     .from(transactions)
-    .where(and(spending, gte(transactions.occurredOn, start), lte(transactions.occurredOn, today)))
+    .where(and(posted, eq(transactions.type, "EXPENSE"), gte(transactions.occurredOn, start), lte(transactions.occurredOn, today)))
     .get();
   return {
     month,
-    spentPaise: spentBetween(store, start, today),
+    spentPaise: spent,
+    incomePaise: f.income,
+    investedPaise: f.investments,
+    savedPaise: f.income - spent,
     todayPaise: spentBetween(store, today, today),
     loggedDays: Number(days?.n ?? 0),
     daysSoFar: Number(today.slice(8, 10)),
@@ -211,6 +227,8 @@ export interface ListFilter {
 
 export interface ListItem {
   id: string;
+  type: Transaction["type"];
+  status: Transaction["status"];
   amountPaise: number;
   occurredOn: string;
   description: string;
@@ -218,19 +236,24 @@ export interface ListItem {
   categoryName: string | null;
   categoryIcon: string | null;
   categoryColor: string | null;
+  /** The account money left (expense, transfer, investment). */
   accountName: string | null;
+  /** The account money arrived in (income, transfer, investment, refund). */
+  toAccountName: string | null;
+  syncStatus: Transaction["syncStatus"];
 }
 
 function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-/** Expenses in a month, newest first, filtered by text, payment method and category. */
-export function listExpenses(store: Store, filter: ListFilter): ListItem[] {
+const toAccounts = alias(accounts, "to_accounts");
+
+/** Every transaction type in a month, newest first, filtered by text, payment method and category. */
+export function listTransactions(store: Store, filter: ListFilter): ListItem[] {
   const { start, end } = monthRange(filter.month);
   const conditions = [
     isNull(transactions.deletedAt),
-    eq(transactions.type, "EXPENSE"),
     gte(transactions.occurredOn, start),
     lte(transactions.occurredOn, end),
   ];
@@ -246,6 +269,8 @@ export function listExpenses(store: Store, filter: ListFilter): ListItem[] {
   let query = store.db
     .select({
       id: transactions.id,
+      type: transactions.type,
+      status: transactions.status,
       amountPaise: transactions.amountPaise,
       occurredOn: transactions.occurredOn,
       description: transactions.description,
@@ -254,10 +279,13 @@ export function listExpenses(store: Store, filter: ListFilter): ListItem[] {
       categoryIcon: categories.icon,
       categoryColor: categories.color,
       accountName: accounts.name,
+      toAccountName: toAccounts.name,
+      syncStatus: transactions.syncStatus,
     })
     .from(transactions)
     .leftJoin(categories, eq(categories.id, transactions.categoryId))
     .leftJoin(accounts, eq(accounts.id, transactions.fromAccountId))
+    .leftJoin(toAccounts, eq(toAccounts.id, transactions.toAccountId))
     .where(and(...conditions))
     .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt))
     .$dynamic();
@@ -265,30 +293,78 @@ export function listExpenses(store: Store, filter: ListFilter): ListItem[] {
   return query.all();
 }
 
-/** Recent expenses across months (home screen). */
-export function recentExpenses(store: Store, today: string, limit = 8): ListItem[] {
-  const recent = listExpenses(store, { month: monthOf(today), limit });
+/** Expenses only (the quick-add flows and their tests). */
+export function listExpenses(store: Store, filter: ListFilter): ListItem[] {
+  return listTransactions(store, filter).filter((i) => i.type === "EXPENSE");
+}
+
+/** Recent transactions across this and last month (home screen). */
+export function recentTransactions(store: Store, today: string, limit = 8): ListItem[] {
+  const recent = listTransactions(store, { month: monthOf(today), limit });
   if (recent.length >= limit) return recent;
-  return [...recent, ...listExpenses(store, { month: monthOf(addDays(monthRange(monthOf(today)).start, -1)), limit: limit - recent.length })];
+  const lastMonth = monthOf(addDays(monthRange(monthOf(today)).start, -1));
+  return [...recent, ...listTransactions(store, { month: lastMonth, limit: limit - recent.length })];
 }
 
 export interface DayGroup {
   day: string;
+  /** Net spending that day: expenses minus refunds. Income and transfers are not spending. */
   totalPaise: number;
   items: ListItem[];
 }
 
-/** Consecutive items of the same day, with each day's total. Input is newest first. */
+function spendOf(item: ListItem): number {
+  if (item.status !== "POSTED") return 0;
+  if (item.type === "EXPENSE") return item.amountPaise;
+  if (item.type === "REFUND") return -item.amountPaise;
+  return 0;
+}
+
+/** Consecutive items of the same day, with each day's net spending. Input is newest first. */
 export function groupByDay(items: readonly ListItem[]): DayGroup[] {
   const groups: DayGroup[] = [];
   for (const item of items) {
     const last = groups[groups.length - 1];
     if (last && last.day === item.occurredOn) {
       last.items.push(item);
-      last.totalPaise += item.amountPaise;
+      last.totalPaise += spendOf(item);
     } else {
-      groups.push({ day: item.occurredOn, totalPaise: item.amountPaise, items: [item] });
+      groups.push({ day: item.occurredOn, totalPaise: spendOf(item), items: [item] });
     }
   }
   return groups;
+}
+
+// ---- balances --------------------------------------------------------------------------------
+
+export interface AccountBalance {
+  id: string;
+  name: string;
+  type: "BANK" | "CREDIT_CARD" | "CASH" | "INVESTMENT" | "OTHER";
+  /** Opening balance plus every posted movement since the opening date. Negative = owed. */
+  balancePaise: number;
+}
+
+/** Current balances of the accounts in use (archived ones left out). See analytics.balances. */
+export function accountBalances(store: Store): AccountBalance[] {
+  return balances(store)
+    .filter((b) => !b.isArchived)
+    .map(({ id, name, type, balancePaise }) => ({ id, name, type, balancePaise }));
+}
+
+export interface MethodBalance {
+  method: PaymentMethod;
+  label: string;
+  account: AccountBalance;
+}
+
+/** The accounts behind Cash, UPI and Card (their default accounts), for the home card. */
+export function methodBalances(store: Store): MethodBalance[] {
+  const defaults = store.paymentDefaults();
+  const balances = accountBalances(store);
+  const order: [PaymentMethod, string][] = [["CASH", "Cash"], ["UPI", "UPI"], ["CARD", "Card"]];
+  return order.flatMap(([method, label]) => {
+    const account = balances.find((b) => b.id === defaults[method]);
+    return account ? [{ method, label, account }] : [];
+  });
 }

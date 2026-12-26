@@ -3,9 +3,9 @@ name: backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "shared/openapi.json", ".github/workflows/backend.yml"]
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "shared/openapi.json", ".github/workflows/backend.yml"]
 
 permissions:
   contents: read
@@ -49,6 +49,8 @@ jobs:
         run: uv run mypy
       - name: Module boundaries
         run: uv run lint-imports
+      - name: API contract is committed (shared/openapi.json)
+        run: uv run python scripts/export_openapi.py --check
       - name: Tests (includes alembic upgrade/downgrade/check against Postgres)
         run: uv run pytest -q
 

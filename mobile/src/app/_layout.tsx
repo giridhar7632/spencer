@@ -1,11 +1,13 @@
 import { useMigrations } from "drizzle-orm/expo-sqlite/migrator";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { db } from "@/db/client";
 import migrations from "@/db/migrations/migrations";
+import { startSync } from "@/sync/runtime";
 import { ToastHost, Txt } from "@/ui/components";
 import { space, useTheme } from "@/ui/theme";
 
@@ -13,6 +15,10 @@ import { space, useTheme } from "@/ui/theme";
 export default function RootLayout() {
   const { colors, dark } = useTheme();
   const { success, error } = useMigrations(db, migrations);
+  // Sync starts only once the tables exist; it is a no-op until the user signs in.
+  useEffect(() => {
+    if (success) startSync();
+  }, [success]);
   return (
     <SafeAreaProvider>
       <StatusBar style={dark ? "light" : "dark"} />
@@ -27,6 +33,7 @@ export default function RootLayout() {
         <>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
             <Stack.Screen name="add" options={{ presentation: "modal" }} />
+            <Stack.Screen name="entry" options={{ presentation: "modal" }} />
           </Stack>
           <ToastHost />
         </>

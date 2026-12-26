@@ -1,0 +1,38 @@
+{
+  "description": "A daily rule left alone for two years creates only the latest 400 occurrences.",
+  "rule": {
+    "frequency": "DAILY",
+    "start_on": "2026-01-01"
+  },
+  "windows": [
+    {
+      "from": "2026-01-01",
+      "to": "2027-12-31",
+      "cap": 400,
+      "expected_count": 400,
+      "expected_first": "2026-11-27",
+      "expected_last": "2027-12-31"
+    },
+    {
+      "from": "2026-01-01",
+      "to": "2026-01-05",
+      "expected": [
+        "2026-01-01",
+        "2026-01-02",
+        "2026-01-03",
+        "2026-01-04",
+        "2026-01-05"
+      ]
+    }
+  ],
+  "next": [
+    {
+      "after": "2026-01-01",
+      "expected": "2026-01-02"
+    },
+    {
+      "after": "2027-12-31",
+      "expected": "2028-01-01"
+    }
+  ]
+}

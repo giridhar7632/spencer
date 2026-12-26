@@ -49,6 +49,8 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106"]
+# Dev-only scripts run against throwaway local databases, like the tests.
+"scripts/**" = ["S105", "S106"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -130,6 +132,24 @@ source_modules = [
     "app.modules.income",
 ]
 forbidden_modules = ["app.modules.transactions"]
+
+[[tool.importlinter.contracts]]
+name = "sync writes only through other modules' services"
+type = "forbidden"
+source_modules = ["app.modules.sync"]
+forbidden_modules = [
+    "app.modules.accounts.repository",
+    "app.modules.accounts.models",
+    "app.modules.categories.repository",
+    "app.modules.categories.models",
+    "app.modules.trips.repository",
+    "app.modules.trips.models",
+    "app.modules.income.repository",
+    "app.modules.income.models",
+    "app.modules.transactions.repository",
+    "app.modules.transactions.models",
+]
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "analytics is a read model: no other module's models or repositories"

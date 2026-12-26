@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,20 +43,57 @@ class CategoryService:
     async def put(
         self, user: CurrentUser, category_id: uuid.UUID, body: CategoryPut
     ) -> tuple[Category, bool]:
-        values = body.model_dump()
         async with user_transaction(self._session, user.id):
-            existing = await self._repo.get(user.id, category_id, include_deleted=True, lock=True)
-            if existing is None:
-                category = Category(id=category_id, **values)
-                return await self._repo.save(user.id, category, is_new=True), True
-            if existing.kind != values["kind"]:
-                raise CategoryKindImmutableError()
-            restored = existing.deleted_at is not None
-            changed = self._repo.apply_changes(existing, values)
-            if not (changed or restored):
-                return existing, False  # idempotent replay
-            existing.deleted_at = None  # a PUT for a deleted id restores it
-            return await self._repo.save(user.id, existing, is_new=False), False
+            return await self.upsert_in_transaction(user.id, category_id, body)
+
+    # ---- sync (called inside the caller's transaction) ------------------------------------
+
+    async def upsert_in_transaction(
+        self,
+        user_id: uuid.UUID,
+        category_id: uuid.UUID,
+        body: CategoryPut,
+        client_updated_at: datetime | None = None,
+    ) -> tuple[Category, bool]:
+        values = body.model_dump()
+        existing = await self._repo.get(user_id, category_id, include_deleted=True, lock=True)
+        if existing is None:
+            category = Category(id=category_id, **values)
+            saved = await self._repo.save(
+                user_id, category, is_new=True, client_updated_at=client_updated_at
+            )
+            return saved, True
+        if existing.kind != values["kind"]:
+            raise CategoryKindImmutableError()
+        restored = existing.deleted_at is not None
+        changed = self._repo.apply_changes(existing, values)
+        if not (changed or restored):
+            return existing, False  # idempotent replay
+        existing.deleted_at = None  # a PUT for a deleted id restores it
+        saved = await self._repo.save(
+            user_id, existing, is_new=False, client_updated_at=client_updated_at
+        )
+        return saved, False
+
+    async def delete_in_transaction(
+        self, user_id: uuid.UUID, category_id: uuid.UUID, client_updated_at: datetime | None = None
+    ) -> Category | None:
+        """Tombstone. Refused while anything references the category."""
+        category = await self._repo.get(user_id, category_id, lock=True)
+        if category is None:
+            return None
+        if await self._repo.is_in_use(user_id, category_id):
+            raise CategoryInUseError()
+        category.deleted_at = utcnow()
+        return await self._repo.save(
+            user_id, category, is_new=False, client_updated_at=client_updated_at
+        )
+
+    async def get_for_sync(self, user_id: uuid.UUID, category_id: uuid.UUID) -> Category | None:
+        return await self._repo.get(user_id, category_id, include_deleted=True, lock=True)
+
+    async def changes_since(self, user_id: uuid.UUID, cursor: int, limit: int) -> list[Category]:
+        return await self._repo.changes_since(user_id, cursor, limit)
 
     async def patch(
         self, user: CurrentUser, category_id: uuid.UUID, body: CategoryPatch
@@ -72,11 +110,8 @@ class CategoryService:
     async def delete(self, user: CurrentUser, category_id: uuid.UUID) -> None:
         """Soft delete (tombstone). Refused while anything references the category."""
         async with user_transaction(self._session, user.id):
-            category = await self._require(user.id, category_id)
-            if await self._repo.is_in_use(user.id, category_id):
-                raise CategoryInUseError()
-            category.deleted_at = utcnow()
-            await self._repo.save(user.id, category, is_new=False)
+            if await self.delete_in_transaction(user.id, category_id) is None:
+                raise NotFoundError("Category not found")
 
     async def seed_defaults(self, user_id: uuid.UUID) -> tuple[int, int]:
         """Create the default categories that do not exist yet. Returns (created, skipped)."""

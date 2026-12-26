@@ -43,6 +43,9 @@ class Transaction(SyncColumns, Base):
         _same_user_fk("income_source_id", "income_sources", "fk_transactions_income_source"),
         _same_user_fk("refund_of_transaction_id", "transactions", "fk_transactions_refund_of"),
         _same_user_fk("import_batch_id", "import_batches", "fk_transactions_import_batch"),
+        _same_user_fk(
+            "recurring_transaction_id", "recurring_transactions", "fk_transactions_recurring"
+        ),
         Index(
             "ix_transactions_user_date",
             "user_id",
@@ -93,7 +96,7 @@ class Transaction(SyncColumns, Base):
     income_source_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     trip_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     refund_of_transaction_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
-    # The foreign key for this pair arrives with recurring rules (Task 12).
+    # The rule an occurrence came from, and the scheduled date (unique per rule).
     recurring_transaction_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     recurrence_occurrence_on: Mapped[date | None] = mapped_column(Date)
     source: Mapped[str] = mapped_column(Text)

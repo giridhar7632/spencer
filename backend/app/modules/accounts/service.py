@@ -1,9 +1,11 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utcnow
 from app.core.db import user_transaction
-from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.core.errors import ConflictError, DuplicateNameError, NotFoundError, UnprocessableError
 from app.core.ids import uuid7
 from app.modules.accounts.domain import methods_broken_by_type, type_allowed_for_method
 from app.modules.accounts.models import Account, PaymentMethodDefault
@@ -25,6 +27,11 @@ class AccountArchivedError(UnprocessableError):
 class PaymentDefaultTypeMismatchError(UnprocessableError):
     code = "PAYMENT_DEFAULT_TYPE_MISMATCH"
     title = "Account type does not suit this payment method"
+
+
+class PaymentDefaultMethodImmutableError(ConflictError):
+    code = "PAYMENT_DEFAULT_METHOD_IMMUTABLE"
+    title = "A payment-method default cannot change its method"
 
 
 class AccountIsPaymentDefaultError(ConflictError):
@@ -57,21 +64,122 @@ class AccountService:
         self, user: CurrentUser, account_id: uuid.UUID, body: AccountPut
     ) -> tuple[Account, bool]:
         """Idempotent create-or-replace. Returns (account, created)."""
-        values = body.model_dump()
         async with user_transaction(self._session, user.id):
-            existing = await self._accounts.get(
-                user.id, account_id, include_deleted=True, lock=True
+            return await self.upsert_in_transaction(user.id, account_id, body)
+
+    # ---- sync (called inside the caller's transaction) ------------------------------------
+
+    async def upsert_in_transaction(
+        self,
+        user_id: uuid.UUID,
+        account_id: uuid.UUID,
+        body: AccountPut,
+        client_updated_at: datetime | None = None,
+    ) -> tuple[Account, bool]:
+        """Create or replace; a deleted id is restored. Same rules as PUT."""
+        values = body.model_dump()
+        existing = await self._accounts.get(user_id, account_id, include_deleted=True, lock=True)
+        if existing is None:
+            account = Account(id=account_id, **values)
+            saved = await self._accounts.save(
+                user_id, account, is_new=True, client_updated_at=client_updated_at
             )
-            if existing is None:
-                account = Account(id=account_id, **values)
-                return await self._accounts.save(user.id, account, is_new=True), True
-            await self._check_change(user.id, existing, values["type"], values["is_archived"])
-            restored = existing.deleted_at is not None
-            changed = self._accounts.apply_changes(existing, values)
-            if not (changed or restored):
-                return existing, False  # idempotent replay
-            existing.deleted_at = None  # a PUT for a deleted id restores it
-            return await self._accounts.save(user.id, existing, is_new=False), False
+            return saved, True
+        await self._check_change(user_id, existing, values["type"], values["is_archived"])
+        restored = existing.deleted_at is not None
+        changed = self._accounts.apply_changes(existing, values)
+        if not (changed or restored):
+            return existing, False  # idempotent replay
+        existing.deleted_at = None  # a PUT for a deleted id restores it
+        saved = await self._accounts.save(
+            user_id, existing, is_new=False, client_updated_at=client_updated_at
+        )
+        return saved, False
+
+    async def delete_in_transaction(
+        self, user_id: uuid.UUID, account_id: uuid.UUID, client_updated_at: datetime | None = None
+    ) -> Account | None:
+        """Tombstone. Refused while the account is a payment-method default."""
+        account = await self._accounts.get(user_id, account_id, lock=True)
+        if account is None:
+            return None
+        methods = await self._defaults.methods_using(user_id, account.id)
+        if methods:
+            raise AccountIsPaymentDefaultError(
+                "Choose another default account before deleting this one", methods=methods
+            )
+        account.deleted_at = utcnow()
+        return await self._accounts.save(
+            user_id, account, is_new=False, client_updated_at=client_updated_at
+        )
+
+    async def get_for_sync(self, user_id: uuid.UUID, account_id: uuid.UUID) -> Account | None:
+        """The current row (tombstones included), locked until the transaction ends."""
+        return await self._accounts.get(user_id, account_id, include_deleted=True, lock=True)
+
+    async def changes_since(self, user_id: uuid.UUID, cursor: int, limit: int) -> list[Account]:
+        return await self._accounts.changes_since(user_id, cursor, limit)
+
+    async def upsert_default_in_transaction(
+        self,
+        user_id: uuid.UUID,
+        default_id: uuid.UUID,
+        payment_method: str,
+        account_id: uuid.UUID,
+        client_updated_at: datetime | None = None,
+    ) -> tuple[PaymentMethodDefault, bool]:
+        """One payment-method default by id. A method already defaulted under another id is a
+        DUPLICATE_NAME with that id, so an offline client can remap to the server's row."""
+        account = await self.ensure_usable(user_id, account_id)
+        if not type_allowed_for_method(payment_method, account.type):
+            raise PaymentDefaultTypeMismatchError(
+                f"{payment_method} cannot default to a {account.type} account"
+            )
+        current = await self._defaults.get_by_method(user_id, payment_method)
+        if current is not None and current.id != default_id:
+            raise DuplicateNameError(existing_id=str(current.id))
+        row = current or await self._defaults.get(
+            user_id, default_id, include_deleted=True, lock=True
+        )
+        if row is None:
+            row = PaymentMethodDefault(
+                id=default_id, payment_method=payment_method, account_id=account_id
+            )
+            saved = await self._defaults.save(
+                user_id, row, is_new=True, client_updated_at=client_updated_at
+            )
+            return saved, True
+        if row.payment_method != payment_method:
+            raise PaymentDefaultMethodImmutableError()
+        if row.account_id == account_id and row.deleted_at is None:
+            return row, False
+        row.account_id = account_id
+        row.deleted_at = None
+        saved = await self._defaults.save(
+            user_id, row, is_new=False, client_updated_at=client_updated_at
+        )
+        return saved, False
+
+    async def delete_default_in_transaction(
+        self, user_id: uuid.UUID, default_id: uuid.UUID, client_updated_at: datetime | None = None
+    ) -> PaymentMethodDefault | None:
+        row = await self._defaults.get(user_id, default_id, lock=True)
+        if row is None:
+            return None
+        row.deleted_at = utcnow()
+        return await self._defaults.save(
+            user_id, row, is_new=False, client_updated_at=client_updated_at
+        )
+
+    async def get_default_for_sync(
+        self, user_id: uuid.UUID, default_id: uuid.UUID
+    ) -> PaymentMethodDefault | None:
+        return await self._defaults.get(user_id, default_id, include_deleted=True, lock=True)
+
+    async def default_changes_since(
+        self, user_id: uuid.UUID, cursor: int, limit: int
+    ) -> list[PaymentMethodDefault]:
+        return await self._defaults.changes_since(user_id, cursor, limit)
 
     async def patch(self, user: CurrentUser, account_id: uuid.UUID, body: AccountPatch) -> Account:
         changes = {name: getattr(body, name) for name in body.model_fields_set}

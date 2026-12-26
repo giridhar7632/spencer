@@ -1,0 +1,40 @@
+{
+  "description": "Day 31 clamps to each month's last day and returns to the 31st; it never drifts to the 28th.",
+  "rule": {
+    "frequency": "MONTHLY",
+    "day_of_month": 31,
+    "start_on": "2027-01-01"
+  },
+  "windows": [
+    {
+      "from": "2027-01-01",
+      "to": "2027-06-30",
+      "expected": [
+        "2027-01-31",
+        "2027-02-28",
+        "2027-03-31",
+        "2027-04-30",
+        "2027-05-31",
+        "2027-06-30"
+      ]
+    }
+  ],
+  "next": [
+    {
+      "after": "2027-01-31",
+      "expected": "2027-02-28"
+    },
+    {
+      "after": "2027-02-28",
+      "expected": "2027-03-31"
+    },
+    {
+      "after": "2027-03-30",
+      "expected": "2027-03-31"
+    },
+    {
+      "after": "2027-12-31",
+      "expected": "2028-01-31"
+    }
+  ]
+}

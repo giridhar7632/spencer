@@ -1,0 +1,101 @@
+/**
+ * The typed client for the sync endpoints. Types come from the backend's OpenAPI schema
+ * (shared/openapi.json -> src/api/schema.d.ts via `npm run api:types`), and CI fails if the
+ * two drift apart. No React Native imports, so the engine and its tests run in Node too.
+ */
+import createClient from "openapi-fetch";
+import type { components, paths } from "@/api/schema";
+
+export type PushIn = components["schemas"]["PushIn"];
+export type PushOperation = components["schemas"]["PushOperation"];
+export type PushOut = components["schemas"]["PushOut"];
+export type OpResult = components["schemas"]["OpResult"];
+export type PullOut = components["schemas"]["PullOut"];
+export type Me = components["schemas"]["MeResponse"];
+
+export type ApiErrorKind =
+  | "auth" // 401: the access token was refused
+  | "rate" // 429: slow down (honour retryAfterMs)
+  | "network" // no connection, timeout, DNS...
+  | "server" // 5xx: try again later
+  | "client"; // other 4xx: a bug in the request; retrying won't help
+
+export class ApiError extends Error {
+  constructor(
+    readonly kind: ApiErrorKind,
+    message: string,
+    readonly status?: number,
+    readonly retryAfterMs?: number,
+  ) {
+    super(message);
+  }
+
+  get retryable(): boolean {
+    return this.kind === "network" || this.kind === "server" || this.kind === "rate";
+  }
+}
+
+export interface SyncApi {
+  me(token: string): Promise<Me>;
+  push(token: string, body: PushIn): Promise<PushOut>;
+  pull(token: string, cursor: number, limit: number): Promise<PullOut>;
+}
+
+const TIMEOUT_MS = 30_000;
+
+function retryAfter(response: Response): number | undefined {
+  const header = response.headers.get("Retry-After");
+  if (!header) return undefined;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = Date.parse(header);
+  return Number.isFinite(at) ? Math.max(0, at - Date.now()) : undefined;
+}
+
+function failure(response: Response): ApiError {
+  const s = response.status;
+  if (s === 401) return new ApiError("auth", "sign-in expired", s);
+  if (s === 429) return new ApiError("rate", "too many requests", s, retryAfter(response));
+  if (s >= 500) return new ApiError("server", `server error ${s}`, s);
+  return new ApiError("client", `request refused (${s})`, s);
+}
+
+export function createSyncApi(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args)): SyncApi {
+  const client = createClient<paths>({
+    baseUrl: baseUrl.replace(/\/+$/, ""),
+    // A request that hangs (a captive portal, a dead connection) must not stall sync forever.
+    fetch: async (request: Request) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+      try {
+        return await fetchImpl(new Request(request, { signal: controller.signal }));
+      } catch (error) {
+        throw new ApiError("network", error instanceof Error ? error.message : "network error");
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  });
+  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  return {
+    async me(token) {
+      const { data, response } = await client.GET("/api/v1/me", { headers: auth(token) });
+      if (!data) throw failure(response);
+      return data;
+    },
+    async push(token, body) {
+      const { data, response } = await client.POST("/api/v1/sync/push", { headers: auth(token), body });
+      if (!data) throw failure(response);
+      return data;
+    },
+    async pull(token, cursor, limit) {
+      const { data, response } = await client.GET("/api/v1/sync/pull", {
+        headers: auth(token),
+        params: { query: { cursor, limit } },
+      });
+      if (!data) throw failure(response);
+      return data;
+    },
+  };
+}

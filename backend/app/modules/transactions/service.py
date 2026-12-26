@@ -1,15 +1,16 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utcnow
 from app.core.db import user_transaction
-from app.core.errors import NotFoundError, UnprocessableError
+from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.modules.accounts.service import AccountService
 from app.modules.categories.service import CategoryService
 from app.modules.income.service import IncomeSourceService
+from app.modules.recurring.schedule import occurrence_id
 from app.modules.transactions.domain import (
     ImportedTransaction,
     InvestmentAccountRequiredError,
@@ -27,6 +28,7 @@ from app.modules.transactions.repository import TransactionRepository, decode_cu
 from app.modules.transactions.schemas import (
     IncomePut,
     InvestmentPut,
+    OccurrencePut,
     RefundPut,
     TransactionFilters,
     TransactionPatch,
@@ -53,6 +55,16 @@ LEDGER_FIELDS = (
     "trip_id",
     "refund_of_transaction_id",
 )
+
+
+class OccurrenceIdMismatchError(UnprocessableError):
+    code = "OCCURRENCE_ID_MISMATCH"
+    title = "An occurrence's id must be derived from its rule and date"
+
+
+class NotPendingError(ConflictError):
+    code = "NOT_PENDING_APPROVAL"
+    title = "Only an occurrence waiting for approval can be approved or skipped"
 
 
 class PaymentDefaultMissingError(UnprocessableError):
@@ -106,21 +118,60 @@ class TransactionService:
         self, user: CurrentUser, transaction_id: uuid.UUID, body: TransactionPut
     ) -> tuple[Transaction, bool]:
         """Idempotent create-or-replace. Returns (transaction, created)."""
-        values = body.model_dump(include=set(LEDGER_FIELDS))
         async with user_transaction(self._session, user.id):
-            existing = await self._repo.get(
-                user.id, transaction_id, include_deleted=True, lock=True
+            return await self.upsert_in_transaction(user.id, transaction_id, body)
+
+    # ---- sync (called inside the caller's transaction) ------------------------------------
+
+    async def upsert_in_transaction(
+        self,
+        user_id: uuid.UUID,
+        transaction_id: uuid.UUID,
+        body: TransactionPut,
+        client_updated_at: datetime | None = None,
+    ) -> tuple[Transaction, bool]:
+        """Create or replace with every ledger rule applied; a deleted id is restored."""
+        values = body.model_dump(include=set(LEDGER_FIELDS))
+        existing = await self._repo.get(user_id, transaction_id, include_deleted=True, lock=True)
+        source = existing.source if existing is not None else body.source
+        await self._prepare(user_id, transaction_id, values, source, existing)
+        if existing is None:
+            tx = Transaction(id=transaction_id, source=source, status="POSTED", **values)
+            saved = await self._repo.save(
+                user_id, tx, is_new=True, client_updated_at=client_updated_at
             )
-            source = existing.source if existing is not None else body.source
-            await self._prepare(user.id, transaction_id, values, source, existing)
-            if existing is None:
-                tx = Transaction(id=transaction_id, source=source, status="POSTED", **values)
-                return await self._repo.save(user.id, tx, is_new=True), True
-            restored = existing.deleted_at is not None
-            if not (self._repo.apply_changes(existing, values) or restored):
-                return existing, False  # idempotent replay
-            existing.deleted_at = None
-            return await self._repo.save(user.id, existing, is_new=False), False
+            return saved, True
+        restored = existing.deleted_at is not None
+        if not (self._repo.apply_changes(existing, values) or restored):
+            return existing, False  # idempotent replay
+        existing.deleted_at = None
+        saved = await self._repo.save(
+            user_id, existing, is_new=False, client_updated_at=client_updated_at
+        )
+        return saved, False
+
+    async def delete_in_transaction(
+        self,
+        user_id: uuid.UUID,
+        transaction_id: uuid.UUID,
+        client_updated_at: datetime | None = None,
+    ) -> Transaction | None:
+        """Tombstone. An expense with live refunds cannot be deleted."""
+        tx = await self._repo.get(user_id, transaction_id, lock=True)
+        if tx is None:
+            return None
+        if tx.type == "EXPENSE" and await self._repo.refunded_total(user_id, tx.id, excluding=None):
+            raise TransactionHasRefundsError()
+        tx.deleted_at = utcnow()
+        return await self._repo.save(user_id, tx, is_new=False, client_updated_at=client_updated_at)
+
+    async def get_for_sync(
+        self, user_id: uuid.UUID, transaction_id: uuid.UUID
+    ) -> Transaction | None:
+        return await self._repo.get(user_id, transaction_id, include_deleted=True, lock=True)
+
+    async def changes_since(self, user_id: uuid.UUID, cursor: int, limit: int) -> list[Transaction]:
+        return await self._repo.changes_since(user_id, cursor, limit)
 
     async def patch(
         self, user: CurrentUser, transaction_id: uuid.UUID, body: TransactionPatch
@@ -143,13 +194,119 @@ class TransactionService:
     async def delete(self, user: CurrentUser, transaction_id: uuid.UUID) -> None:
         """Soft delete (tombstone, so sync can propagate it)."""
         async with user_transaction(self._session, user.id):
+            if await self.delete_in_transaction(user.id, transaction_id) is None:
+                raise NotFoundError("Transaction not found")
+
+    # ---- recurring occurrences --------------------------------------------------------------
+
+    async def prepare_template_in_transaction(
+        self, user_id: uuid.UUID, rule_id: uuid.UUID, values: dict[str, Any]
+    ) -> None:
+        """Check a recurring rule as if it were a transaction (same shape, account and category
+        rules), filling in the account from the payment method's default. Mutates `values`."""
+        full = {
+            "occurred_on": utcnow().date(),
+            "occurred_at": None,
+            "notes": None,
+            "trip_id": None,
+            "refund_of_transaction_id": None,
+            **values,
+        }
+        await self._prepare(user_id, rule_id, full, "RECURRING", None)
+        for key in ("from_account_id", "to_account_id"):
+            values[key] = full[key]
+
+    async def create_occurrence_in_transaction(
+        self,
+        user_id: uuid.UUID,
+        rule_id: uuid.UUID,
+        on: date,
+        template: dict[str, Any],
+        status: str,
+    ) -> Transaction | None:
+        """Create the occurrence of a rule on a date, unless it already exists in any state.
+
+        A skipped or deleted occurrence keeps its row, so it is never created again. The id is
+        deterministic, so a phone that created it offline and this server agree.
+        """
+        tx_id = occurrence_id(rule_id, on)
+        if await self._repo.get(user_id, tx_id, include_deleted=True) is not None:
+            return None
+        values = {
+            "type": template["type"],
+            "amount_paise": template["amount_paise"],
+            "occurred_on": on,
+            "occurred_at": None,
+            "description": template["description"],
+            "notes": None,
+            "category_id": template.get("category_id"),
+            "payment_method": template.get("payment_method"),
+            "from_account_id": template.get("from_account_id"),
+            "to_account_id": template.get("to_account_id"),
+            "income_source_id": template.get("income_source_id"),
+            "trip_id": None,
+            "refund_of_transaction_id": None,
+        }
+        await self._prepare(user_id, tx_id, values, "RECURRING", None)
+        tx = Transaction(
+            id=tx_id,
+            source="RECURRING",
+            status=status,
+            recurring_transaction_id=rule_id,
+            recurrence_occurrence_on=on,
+            **values,
+        )
+        return await self._repo.save(user_id, tx, is_new=True)
+
+    async def upsert_occurrence_in_transaction(
+        self,
+        user_id: uuid.UUID,
+        transaction_id: uuid.UUID,
+        body: OccurrencePut,
+        client_updated_at: datetime | None = None,
+    ) -> tuple[Transaction, bool]:
+        """An occurrence from a phone (created offline, edited, approved or skipped)."""
+        if transaction_id != occurrence_id(
+            body.recurring_transaction_id, body.recurrence_occurrence_on
+        ):
+            raise OccurrenceIdMismatchError()
+        values = body.model_dump(include=set(LEDGER_FIELDS))
+        values.setdefault("refund_of_transaction_id", None)
+        values.setdefault("trip_id", None)
+        existing = await self._repo.get(user_id, transaction_id, include_deleted=True, lock=True)
+        await self._prepare(user_id, transaction_id, values, "RECURRING", existing)
+        values["status"] = body.status
+        if existing is None:
+            tx = Transaction(
+                id=transaction_id,
+                source="RECURRING",
+                recurring_transaction_id=body.recurring_transaction_id,
+                recurrence_occurrence_on=body.recurrence_occurrence_on,
+                **values,
+            )
+            saved = await self._repo.save(
+                user_id, tx, is_new=True, client_updated_at=client_updated_at
+            )
+            return saved, True
+        restored = existing.deleted_at is not None
+        if not (self._repo.apply_changes(existing, values) or restored):
+            return existing, False
+        existing.deleted_at = None
+        saved = await self._repo.save(
+            user_id, existing, is_new=False, client_updated_at=client_updated_at
+        )
+        return saved, False
+
+    async def decide(
+        self, user: CurrentUser, transaction_id: uuid.UUID, approve: bool
+    ) -> Transaction:
+        """Approve (POSTED, counted from now on) or skip (SKIPPED, kept so it isn't recreated)."""
+        async with user_transaction(self._session, user.id):
             tx = await self._require(user.id, transaction_id, lock=True)
-            if tx.type == "EXPENSE" and await self._repo.refunded_total(
-                user.id, tx.id, excluding=None
-            ):
-                raise TransactionHasRefundsError()
-            tx.deleted_at = utcnow()
-            await self._repo.save(user.id, tx, is_new=False)
+            if tx.status != "PENDING_APPROVAL":
+                raise NotPendingError()
+            tx.status = "POSTED" if approve else "SKIPPED"
+            return await self._repo.save(user.id, tx, is_new=False)
 
     async def put_transfer(
         self, user: CurrentUser, transaction_id: uuid.UUID, body: TransferPut

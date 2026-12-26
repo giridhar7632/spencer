@@ -5,7 +5,7 @@
  * transaction (the transactional outbox), so a change can never be stored without also being
  * queued for the server, or queued without being stored.
  */
-import { and, asc, eq, getTableName, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, getTableName, inArray, isNull, sql } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 
 import * as schema from "@/db/schema";
@@ -188,16 +188,24 @@ export class Store {
     now: string,
   ): void {
     const payload = JSON.stringify(toPayload(row));
+    // A change the server refused ("Needs attention") is replaced by the new edit too: editing
+    // the record is how the user fixes it.
     const queued = tx
       .select()
       .from(outbox)
-      .where(and(eq(outbox.entity, entity), eq(outbox.entityId, String(row.id)), eq(outbox.status, "queued")))
+      .where(
+        and(
+          eq(outbox.entity, entity),
+          eq(outbox.entityId, String(row.id)),
+          inArray(outbox.status, ["queued", "failed"]),
+        ),
+      )
       .get();
     if (queued) {
       // A fresh op id: the replaced change was never acknowledged, so its id must not be reused
       // for different content. base_version stays: the change is still based on that version.
       tx.update(outbox)
-        .set({ opId: this.clock.newId(), kind, payload, clientUpdatedAt: now, attempts: 0, nextAttemptAt: null, lastError: null })
+        .set({ opId: this.clock.newId(), kind, payload, clientUpdatedAt: now, status: "queued", attempts: 0, nextAttemptAt: null, lastError: null })
         .where(eq(outbox.opId, queued.opId))
         .run();
       return;

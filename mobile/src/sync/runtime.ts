@@ -1,0 +1,169 @@
+/**
+ * When the engine runs, and what the UI sees of it (plan section 3).
+ *
+ * Triggers: app start, coming back online, app to the foreground, local writes (debounced 2 s),
+ * every 15 minutes while open, and a retry after a failure (the engine's backoff). Only one run
+ * at a time; a trigger during a run schedules one more run right after it.
+ */
+import NetInfo from "@react-native-community/netinfo";
+import { addDatabaseChangeListener } from "expo-sqlite";
+import { useSyncExternalStore } from "react";
+import { AppState } from "react-native";
+import { store } from "@/db/client";
+import { createSyncApi } from "./api";
+import { SyncEngine, type SyncStatus } from "./engine";
+import { getMeta, pendingCount, setMeta, wipeAll } from "./local";
+import { apiUrl, authConfigured, authPort, currentEmail, signOutSession } from "./session";
+
+export interface SyncState {
+  /** Signed in and bound to this phone's data. */
+  signedIn: boolean;
+  email: string | null;
+  running: boolean;
+  last: SyncStatus | null;
+  lastSyncAt: string | null;
+  message: string | null;
+}
+
+let state: SyncState = {
+  signedIn: false, // set by startSync once the stored session has been read
+  email: getMeta(store, "bound_email"),
+  running: false,
+  last: null,
+  lastSyncAt: getMeta(store, "last_sync_at"),
+  message: null,
+};
+const listeners = new Set<() => void>();
+
+function update(patch: Partial<SyncState>): void {
+  state = { ...state, ...patch };
+  for (const l of listeners) l();
+}
+
+export function useSyncState(): SyncState {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => state,
+  );
+}
+
+const api = createSyncApi(apiUrl || "http://localhost");
+const engine = new SyncEngine(store, api, authPort);
+
+const DEBOUNCE_MS = 2_000;
+const PERIOD_MS = 15 * 60_000;
+let running = false;
+let again = false;
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+/** Run now (or right after the current run). */
+export async function syncNow(): Promise<void> {
+  if (!state.signedIn) return;
+  if (running) {
+    again = true;
+    return;
+  }
+  running = true;
+  if (timer) clearTimeout(timer);
+  timer = null;
+  update({ running: true });
+  try {
+    const report = await engine.run();
+    const patch: Partial<SyncState> = { last: report.status, message: report.message ?? null };
+    if (report.status === "synced") patch.lastSyncAt = getMeta(store, "last_sync_at");
+    update(patch);
+    if (report.retryInMs) schedule(report.retryInMs);
+    else schedule(PERIOD_MS);
+  } finally {
+    running = false;
+    update({ running: false });
+  }
+  if (again) {
+    again = false;
+    void syncNow();
+  }
+}
+
+function schedule(ms: number): void {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => void syncNow(), ms);
+}
+
+let started = false;
+
+/** Call once from the root layout, after migrations. */
+export function startSync(): void {
+  if (started) return;
+  started = true;
+  engine.recover();
+  let online = true;
+  NetInfo.addEventListener((net) => {
+    const now = Boolean(net.isConnected && net.isInternetReachable !== false);
+    if (now && !online) {
+      engine.resetBackoff();
+      void syncNow();
+    }
+    online = now;
+  });
+  AppState.addEventListener("change", (s) => {
+    if (s === "active") void syncNow();
+  });
+  addDatabaseChangeListener(({ tableName }) => {
+    if (tableName === "outbox" && state.signedIn && !running) schedule(DEBOUNCE_MS);
+  });
+  void (async () => {
+    const token = await authPort.token();
+    update({ signedIn: Boolean(token && getMeta(store, "bound_user_id")) });
+    void syncNow();
+  })();
+}
+
+// ---- account actions -----------------------------------------------------------------------
+
+export { authConfigured };
+
+/**
+ * After the code is verified: link this phone's data to the account, then sync. A phone already
+ * holding another account's data must remove it first, or the two would mix.
+ */
+export async function bindAccount(): Promise<string | null> {
+  const token = await authPort.token();
+  if (!token) return "Sign-in didn't finish. Try again.";
+  try {
+    const me = await api.me(token);
+    const bound = getMeta(store, "bound_user_id");
+    if (bound && bound !== me.id) {
+      await signOutSession();
+      return "This phone has data from another account. Sign out with “Remove data from this phone” first.";
+    }
+    setMeta(store, "bound_user_id", me.id);
+    const email = me.email ?? (await currentEmail());
+    setMeta(store, "bound_email", email);
+    update({ signedIn: true, email });
+    void syncNow();
+    return null;
+  } catch {
+    await signOutSession();
+    return "Couldn't reach Spencer's server. Check your connection and try again.";
+  }
+}
+
+/** Keep everything on the phone; unsynced changes wait for the same account to sign in again. */
+export async function signOutKeep(): Promise<void> {
+  await signOutSession();
+  update({ signedIn: false, last: null, message: null });
+}
+
+/** Delete this phone's copy of everything (the server keeps its copy). */
+export async function signOutRemove(): Promise<void> {
+  await signOutSession();
+  wipeAll(store);
+  update({ signedIn: false, email: null, last: null, lastSyncAt: null, message: null });
+}
+
+export function unsyncedCount(): number {
+  return pendingCount(store);
+}

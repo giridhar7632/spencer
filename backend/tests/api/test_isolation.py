@@ -20,7 +20,13 @@ pytestmark = pytest.mark.integration
 Headers = Callable[[str], dict[str, str]]
 PUBLIC_ROUTES = {("GET", "/api/v1/health/live"), ("GET", "/api/v1/health/ready")}
 # Routes that only ever act on the caller's own data (no id from the client).
-SELF_ROUTES = {("GET", "/api/v1/me"), ("PATCH", "/api/v1/me")}
+SELF_ROUTES = {
+    ("GET", "/api/v1/me"),
+    ("PATCH", "/api/v1/me"),
+    # Sync reads and writes only the caller's rows; tests/sync covers pushing another user's id.
+    ("POST", "/api/v1/sync/push"),
+    ("GET", "/api/v1/sync/pull"),
+}
 
 
 @dataclass(frozen=True)

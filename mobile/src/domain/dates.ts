@@ -87,3 +87,32 @@ export function monthLabel(month: string): string {
 export function monthName(month: string): string {
   return MONTH_NAMES[Number(month.slice(5, 7)) - 1]!;
 }
+
+/** 0 = Sunday ... 6 = Saturday */
+export function weekdayOf(isoDate: string): number {
+  const [y, m, d] = parts(isoDate);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** "2026-08-14" -> "Friday, 14 August 2026" (for screen readers). */
+export function longDateLabel(isoDate: string): string {
+  const [y, m, d] = parts(isoDate);
+  return `${WEEKDAY_NAMES[weekdayOf(isoDate)]}, ${d} ${MONTH_NAMES[m - 1]} ${y}`;
+}
+
+/**
+ * The days of a month laid out in weeks starting on Sunday, with null for the blank cells
+ * before the 1st and after the last day.
+ */
+export function calendarWeeks(month: string): (string | null)[][] {
+  const { start, end } = monthRange(month);
+  const days = Number(end.slice(8, 10));
+  const cells: (string | null)[] = Array.from({ length: weekdayOf(start) }, () => null);
+  for (let d = 1; d <= days; d++) cells.push(`${month}-${String(d).padStart(2, "0")}`);
+  while (cells.length % 7) cells.push(null);
+  const weeks: (string | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}

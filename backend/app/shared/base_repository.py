@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, ClassVar
 
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -152,3 +152,31 @@ class BaseRepository[ModelT: SyncColumns]:
         )
         found: uuid.UUID | None = result.scalar_one_or_none()
         return found
+
+    # ---- sync ------------------------------------------------------------------------------
+
+    async def changes_since(self, user_id: uuid.UUID, cursor: int, limit: int) -> list[ModelT]:
+        """Rows (tombstones included) changed after `cursor`, oldest change first."""
+        model = self.model
+        result = await self.session.execute(
+            select(model)
+            .where(model.user_id == user_id, model.server_seq > cursor)
+            .order_by(model.server_seq)
+            .limit(limit)
+        )
+        return list(result.scalars())
+
+
+def to_record(entity: Any) -> dict[str, Any]:
+    """A row as the JSON the sync API sends: every column except user_id, JSON-friendly."""
+    out: dict[str, Any] = {}
+    for column in inspect(type(entity)).columns:
+        if column.key == "user_id":
+            continue
+        value = getattr(entity, column.key)
+        if isinstance(value, uuid.UUID):
+            value = str(value)
+        elif isinstance(value, datetime | date):
+            value = value.isoformat()
+        out[column.key] = value
+    return out

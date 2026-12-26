@@ -6,11 +6,12 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as schema from "@/db/schema";
-import { addDays, addMonths, dayLabel, monthLabel, monthRange } from "@/domain/dates";
+import { addDays, addMonths, calendarWeeks, dayLabel, longDateLabel, monthLabel, monthRange } from "@/domain/dates";
 import { type ExpenseDraft, recentFirst, validateExpense } from "@/domain/expense";
 import { uuid7 } from "@/domain/ids";
 import { formatTypedAmount, type KeypadKey, pressKey } from "@/domain/money";
 import {
+  accountBalances,
   accountOptions,
   categoryOptions,
   deleteExpense,
@@ -19,6 +20,7 @@ import {
   groupByDay,
   lastPaymentMethod,
   listExpenses,
+  methodBalances,
   monthSummary,
   newExpenseDraft,
   restoreExpense,
@@ -274,5 +276,39 @@ describe("dates", () => {
     expect(dayLabel("2026-08-14", TODAY)).toBe("Fri, 14 Aug");
     expect(dayLabel("2025-12-31", TODAY)).toBe("Wed, 31 Dec 2025");
     expect(monthLabel("2026-08")).toBe("August 2026");
+    expect(longDateLabel("2026-08-14")).toBe("Friday, 14 August 2026");
   });
+
+  test("calendar weeks start on Sunday with blanks around the month", () => {
+    const weeks = calendarWeeks("2026-08"); // 1 Aug 2026 is a Saturday
+    expect(weeks).toHaveLength(6);
+    expect(weeks[0]).toEqual([null, null, null, null, null, null, "2026-08-01"]);
+    expect(weeks[5]).toEqual(["2026-08-30", "2026-08-31", null, null, null, null, null]);
+    expect(weeks.every((w) => w.length === 7)).toBe(true);
+    expect(calendarWeeks("2026-02").flat().filter(Boolean)).toHaveLength(28);
+  });
+});
+
+describe("balances", () => {
+  test("opening balance plus movements since the opening date; card balance is what you owe", () => {
+    const store = onboarded();
+    const bank = account(store, "BANK");
+    const card = account(store, "CREDIT_CARD");
+    store.save("account", { ...bank, openingBalancePaise: 2_500_000 });
+    store.save("account", { ...card, openingBalancePaise: -107_400 });
+    add(store, { amount: "450", paymentMethod: "UPI" });
+    add(store, { amount: "999", paymentMethod: "CARD" });
+    add(store, { amount: "5000", paymentMethod: "UPI", occurredOn: "2026-08-01" }); // before opening day
+    const gone = add(store, { amount: "300", paymentMethod: "UPI" });
+    deleteExpense(store, gone.id);
+
+    const byType = Object.fromEntries(accountBalances(store).map((b) => [b.type, b.balancePaise]));
+    expect(byType).toMatchObject({ BANK: 2_455_000, CREDIT_CARD: -207_300, CASH: 0, INVESTMENT: 0 });
+    expect(methodBalances(store).map((m) => [m.label, m.account.balancePaise])).toEqual([
+      ["Cash", 0],
+      ["UPI", 2_455_000],
+      ["Card", -207_300],
+    ]);
+  });
+
 });

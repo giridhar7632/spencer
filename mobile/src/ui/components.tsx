@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -30,7 +31,7 @@ import { cardShadow, fonts, iconSize, minTouch, motion, radius, space, type, use
 
 export { default as Button } from "./button";
 export { default as FormInput } from "./form-input";
-export { CustomActionSheetPicker as Picker } from "./picker";
+export { BottomSheet, CalendarSheet, CustomActionSheetPicker as Picker, OptionList } from "./picker";
 export { CustomSwitch as Switch } from "./switch";
 
 const TRACK_PAD = 3;
@@ -405,6 +406,22 @@ export function FilterChip({ label, selected, onPress, icon }: { label: string; 
       </Txt>
     </Pressable>
   );
+}
+
+/** Whether the on-screen keyboard is showing (iOS reports it before it moves, Android after). */
+export function useKeyboardVisible(): boolean {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const show = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hide = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const a = Keyboard.addListener(show, () => setVisible(true));
+    const b = Keyboard.addListener(hide, () => setVisible(false));
+    return () => {
+      a.remove();
+      b.remove();
+    };
+  }, []);
+  return visible;
 }
 
 // ---- toast -------------------------------------------------------------------------------------
