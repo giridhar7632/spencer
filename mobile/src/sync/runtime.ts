@@ -11,7 +11,7 @@ import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { store } from "@/db/client";
 import { processVoiceDrafts, type ProcessResult } from "@/features/voice";
-import { createReportsApi, createSyncApi, createVoiceApi, type MonthlyReportOut } from "./api";
+import { createAccountApi, createReportsApi, createSyncApi, createVoiceApi, type MonthlyReportOut } from "./api";
 import { SyncEngine, type SyncStatus } from "./engine";
 import { getMeta, pendingCount, setMeta, wipeAll } from "./local";
 import { apiUrl, authConfigured, authPort, currentEmail, signOutSession } from "./session";
@@ -204,6 +204,24 @@ export async function bindAccount(): Promise<string | null> {
 export async function signOutKeep(): Promise<void> {
   await signOutSession();
   update({ signedIn: false, last: null, message: null });
+}
+
+const accountApi = createAccountApi(apiUrl || "http://localhost");
+
+/**
+ * Delete the account on the server, then everything on this phone. Returns a message when it
+ * couldn't be done (offline, sign-in expired); nothing is removed locally in that case.
+ */
+export async function deleteAccount(): Promise<string | null> {
+  const token = await authPort.token();
+  if (!token) return "Sign in again first, then delete your account.";
+  try {
+    await accountApi.deleteMe(token);
+  } catch {
+    return "Couldn't reach Spencer's server. Check your connection and try again.";
+  }
+  await signOutRemove();
+  return null;
 }
 
 /** Delete this phone's copy of everything (the server keeps its copy). */

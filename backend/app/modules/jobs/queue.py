@@ -14,9 +14,38 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from app.core.clock import utcnow
+
+_ENQUEUE_SQL = text(
+    "INSERT INTO app.jobs (kind, payload, dedupe_key, run_at)"
+    " VALUES (:kind, CAST(:payload AS jsonb), :key, :run_at)"
+    " ON CONFLICT (dedupe_key)"
+    "   WHERE dedupe_key IS NOT NULL AND status IN ('queued','running')"
+    " DO NOTHING RETURNING id"
+)
+
+
+async def enqueue_in(
+    executor: AsyncConnection | AsyncSession,
+    kind: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    dedupe_key: str | None = None,
+    run_at: datetime | None = None,
+) -> bool:
+    """Enqueue inside the caller's transaction, so the job exists only if that work commits."""
+    result = await executor.execute(
+        _ENQUEUE_SQL,
+        {
+            "kind": kind,
+            "payload": json.dumps(payload or {}),
+            "key": dedupe_key,
+            "run_at": run_at or utcnow(),
+        },
+    )
+    return result.scalar_one_or_none() is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,22 +71,7 @@ class JobQueue:
     ) -> bool:
         """Returns False when a live job with the same dedupe key already exists."""
         async with self._engine.begin() as conn:
-            result = await conn.execute(
-                text(
-                    "INSERT INTO app.jobs (kind, payload, dedupe_key, run_at)"
-                    " VALUES (:kind, CAST(:payload AS jsonb), :key, :run_at)"
-                    " ON CONFLICT (dedupe_key)"
-                    "   WHERE dedupe_key IS NOT NULL AND status IN ('queued','running')"
-                    " DO NOTHING RETURNING id"
-                ),
-                {
-                    "kind": kind,
-                    "payload": json.dumps(payload or {}),
-                    "key": dedupe_key,
-                    "run_at": run_at or utcnow(),
-                },
-            )
-            return result.scalar_one_or_none() is not None
+            return await enqueue_in(conn, kind, payload, dedupe_key=dedupe_key, run_at=run_at)
 
     async def claim(self, worker_id: str) -> ClaimedJob | None:
         async with self._engine.begin() as conn:

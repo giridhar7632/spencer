@@ -29,6 +29,11 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      - name: Dependency audit (packages shipped in the app)
+        # Fails on critical advisories. The known high ones are in react-native-svg's XML
+        # parser (css-select/domutils; the app never parses SVG strings) and Expo's build
+        # tooling (minimatch); their only "fix" is a downgrade. The full report still prints.
+        run: npm audit --omit=dev --audit-level=critical
       - name: Types
         run: npm run typecheck
       - name: Lint

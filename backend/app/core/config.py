@@ -49,6 +49,17 @@ class Settings(BaseSettings):
     openai_timeout_seconds: float = Field(default=15.0, gt=0)
     voice_daily_quota: int = Field(default=50, ge=0)
 
+    # Account deletion also removes the Supabase sign-in through its admin API. Server-only:
+    # never ship this key in the app. Without it the worker deletes the data and logs a warning.
+    supabase_service_role_key: SecretStr | None = None
+
+    # Per-user rate limit (token bucket, in process: right for one instance; see the ADR).
+    rate_limit_per_minute: int = Field(default=120, ge=1)
+    rate_limit_burst: int = Field(default=60, ge=1)
+
+    # Largest request body accepted, except file uploads (imports have their own limit).
+    max_request_bytes: int = Field(default=1_048_576, ge=1024)
+
 
 @lru_cache
 def get_settings() -> Settings:

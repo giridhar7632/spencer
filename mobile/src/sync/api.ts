@@ -149,3 +149,18 @@ export function createReportsApi(baseUrl: string, fetchImpl: typeof fetch = (...
     },
   };
 }
+
+export interface AccountApi {
+  /** DELETE /me: the server marks the account deleted and purges it in the background. */
+  deleteMe(token: string): Promise<void>;
+}
+
+export function createAccountApi(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args)): AccountApi {
+  const client = makeClient(baseUrl, fetchImpl);
+  return {
+    async deleteMe(token) {
+      const { response } = await client.DELETE("/api/v1/me", { headers: auth(token) });
+      if (response.status !== 202) throw failure(response);
+    },
+  };
+}

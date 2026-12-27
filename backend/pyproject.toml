@@ -283,6 +283,29 @@ source_modules = [
 forbidden_modules = ["app.modules.voice"]
 
 [[tool.importlinter.contracts]]
+name = "privacy reads through the sync and users services only"
+type = "forbidden"
+source_modules = ["app.modules.privacy"]
+forbidden_modules = [
+    "app.modules.sync.models",
+    "app.modules.users.repository",
+    "app.modules.users.models",
+    "app.modules.accounts",
+    "app.modules.categories",
+    "app.modules.transactions",
+    "app.modules.recurring",
+    "app.modules.trips",
+    "app.modules.income",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "the export builder stays pure"
+type = "forbidden"
+source_modules = ["app.modules.privacy.export"]
+forbidden_modules = ["sqlalchemy", "fastapi", "app.core.db"]
+
+[[tool.importlinter.contracts]]
 name = "feature modules are independent apart from declared service calls"
 type = "independence"
 modules = ["app.modules.categories", "app.modules.trips", "app.modules.accounts"]

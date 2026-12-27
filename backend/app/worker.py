@@ -16,10 +16,12 @@ import asyncio
 import contextlib
 import os
 import socket
+import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
+import httpx
 import structlog
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -29,6 +31,8 @@ from app.core.config import Settings, get_settings
 from app.core.db import build_engine, build_sessionmaker, user_transaction
 from app.core.logging import configure_logging
 from app.modules.jobs.queue import ClaimedJob, JobQueue
+from app.modules.privacy.deletion import JOB_KIND as DELETE_USER
+from app.modules.privacy.deletion import SupabaseAdmin, run_deletion
 from app.modules.recurring.service import RecurringService, local_today
 
 log = structlog.get_logger(__name__)
@@ -60,13 +64,20 @@ async def purge_processed_operations(
 
 
 class Worker:
-    def __init__(self, engine: AsyncEngine, worker_id: str | None = None) -> None:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        worker_id: str | None = None,
+        supabase_admin: SupabaseAdmin | None = None,
+    ) -> None:
         self.engine = engine
         self.id = worker_id or f"{socket.gethostname()}:{os.getpid()}"
         self.queue = JobQueue(engine)
         self._sessions = build_sessionmaker(engine)
+        self._admin = supabase_admin
         self._handlers: dict[str, Callable[[dict[str, Any]], Awaitable[int]]] = {
             "materialize_recurring": self._materialize,
+            DELETE_USER: self._delete_user,
         }
 
     # ---- scheduling --------------------------------------------------------------------------
@@ -139,9 +150,16 @@ class Worker:
                 user_id, local_today(timezone, at)
             )
 
+    async def _delete_user(self, payload: dict[str, Any]) -> int:
+        return await run_deletion(
+            self.engine, uuid.UUID(payload["user_id"]), payload["auth_subject"], self._admin
+        )
 
-async def run_once(engine: AsyncEngine, at: datetime | None = None) -> dict[str, int]:
-    worker = Worker(engine)
+
+async def run_once(
+    engine: AsyncEngine, at: datetime | None = None, supabase_admin: SupabaseAdmin | None = None
+) -> dict[str, int]:
+    worker = Worker(engine, supabase_admin=supabase_admin)
     results = {
         "reaped": await worker.queue.reap(STALE_AFTER),
         "scheduled": await worker.schedule_materialization(at),
@@ -153,8 +171,8 @@ async def run_once(engine: AsyncEngine, at: datetime | None = None) -> dict[str,
     return results
 
 
-async def run_forever(engine: AsyncEngine) -> None:
-    worker = Worker(engine)
+async def run_forever(engine: AsyncEngine, supabase_admin: SupabaseAdmin | None = None) -> None:
+    worker = Worker(engine, supabase_admin=supabase_admin)
     loop = asyncio.get_running_loop()
     next_schedule = next_purge = loop.time()
     while True:
@@ -181,12 +199,16 @@ def noon_utc(day: date) -> datetime:
 async def main(settings: Settings, once: bool, today: date | None) -> None:
     configure_logging(settings.log_level, settings.log_max_string_length)
     engine = build_engine(settings)
+    client = httpx.AsyncClient()
+    key = settings.supabase_service_role_key
+    admin = SupabaseAdmin(settings.supabase_url, key.get_secret_value(), client) if key else None
     try:
         if once:
-            await run_once(engine, noon_utc(today) if today else None)
+            await run_once(engine, noon_utc(today) if today else None, admin)
         else:
-            await run_forever(engine)
+            await run_forever(engine, admin)
     finally:
+        await client.aclose()
         await engine.dispose()
 
 

@@ -1,5 +1,6 @@
 """Request-ID propagation and the access log (pure ASGI, no BaseHTTPMiddleware)."""
 
+import json
 import re
 import time
 import uuid
@@ -67,3 +68,87 @@ class RequestContextMiddleware:
                 duration_ms=round((time.perf_counter() - started) * 1000, 2),
             )
             structlog.contextvars.clear_contextvars()
+
+
+class BodyTooLargeError(Exception):
+    pass
+
+
+class BodySizeLimitMiddleware:
+    """Rejects request bodies over a limit with a 413 problem, before the app reads them.
+
+    A declared Content-Length is checked up front; a chunked body is counted as it streams in.
+    `limits` maps a path prefix to its own limit (file uploads); everything else gets `default`.
+    """
+
+    def __init__(self, app: ASGIApp, default: int, limits: dict[str, int] | None = None) -> None:
+        self.app = app
+        self.default = default
+        self.limits = sorted((limits or {}).items(), key=lambda kv: -len(kv[0]))
+
+    def _limit(self, path: str) -> int:
+        return next((n for prefix, n in self.limits if path.startswith(prefix)), self.default)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = self._limit(scope["path"])
+        declared = dict(scope["headers"]).get(b"content-length")
+        if declared is not None and declared.isdigit() and int(declared) > limit:
+            await self._reject(scope, send, limit)
+            return
+        seen = 0
+        too_large = False
+        replaced = False
+
+        async def counted_receive() -> Message:
+            nonlocal seen, too_large
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > limit:
+                    too_large = True
+                    raise BodyTooLargeError()
+            return message
+
+        async def guarded_send(message: Message) -> None:
+            # The app may turn the read error into its own response (FastAPI answers 400);
+            # replace whatever it sends with the 413.
+            nonlocal replaced
+            if not too_large:
+                await send(message)
+            elif not replaced:
+                replaced = True
+                await self._reject(scope, send, limit)
+
+        try:
+            await self.app(scope, counted_receive, guarded_send)
+        except BodyTooLargeError:
+            if not replaced:
+                await self._reject(scope, send, limit)
+
+    async def _reject(self, scope: Scope, send: Send, limit: int) -> None:
+        # Same shape as app.core.errors.problem_response (no Request object exists yet here).
+        body = {
+            "type": "https://spencer.app/problems/request-too-large",
+            "title": "Request body is too large",
+            "status": 413,
+            "code": "REQUEST_TOO_LARGE",
+            "retryable": False,
+            "request_id": scope.get("state", {}).get("request_id"),
+            "max_bytes": limit,
+        }
+        payload = json.dumps(body).encode()
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 413,
+                "headers": [
+                    (b"content-type", b"application/problem+json"),
+                    (b"content-length", str(len(payload)).encode()),
+                    (b"connection", b"close"),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": payload})

@@ -22,6 +22,7 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-sqlite",
     "expo-secure-store",
+    "expo-sharing",
     [
       "expo-speech-recognition",
       {

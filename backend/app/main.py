@@ -13,15 +13,18 @@ from app.core.config import Settings, get_settings
 from app.core.db import build_engine, build_sessionmaker
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
-from app.core.middleware import RequestContextMiddleware
+from app.core.middleware import BodySizeLimitMiddleware, RequestContextMiddleware
+from app.core.ratelimit import RateLimiter
 from app.core.security import TokenVerifier
 from app.modules.accounts.router import router as accounts_router
 from app.modules.accounts.router import settings_router
 from app.modules.analytics.router import router as analytics_router
 from app.modules.categories.router import router as categories_router
 from app.modules.health.router import router as health_router
+from app.modules.imports.csv_io import MAX_FILE_BYTES as IMPORT_MAX_FILE_BYTES
 from app.modules.imports.router import router as imports_router
 from app.modules.income.router import router as income_router
+from app.modules.privacy.router import router as privacy_router
 from app.modules.recurring.router import router as recurring_router
 from app.modules.reports.router import router as reports_router
 from app.modules.sync.router import router as sync_router
@@ -82,12 +85,20 @@ def create_app(
     app.state.token_verifier = token_verifier or TokenVerifier(settings)
     # Injectable so tests use a scripted model instead of OpenAI.
     app.state.voice_extractor = voice_extractor or default_extractor(settings)
+    app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute, settings.rate_limit_burst)
+    # Added first, so it runs inside RequestContextMiddleware and its 413s carry a request id.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        default=settings.max_request_bytes,
+        limits={f"{API_PREFIX}/imports": IMPORT_MAX_FILE_BYTES + 64 * 1024},  # file + form overhead
+    )
     app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
 
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(health_router)
     api.include_router(users_router)
+    api.include_router(privacy_router)
     api.include_router(balances_router)  # before accounts: /accounts/balances vs /{id}
     api.include_router(accounts_router)
     api.include_router(settings_router)

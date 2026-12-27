@@ -1,17 +1,22 @@
 /**
- * Backup & sync: email sign-in (6-digit code), sync status, "Needs attention" and sign-out.
+ * Backup & sync: email sign-in (6-digit code), sync status, "Needs attention" and sign-out,
+ * plus "Your data": export everything (works offline) and delete the account.
  * Spencer works fully without an account; signing in only adds the cloud copy.
  */
+import { File as FsFile, Paths } from "expo-file-system";
 import { router } from "expo-router";
+import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { OutboxOp } from "@/db/schema";
 import { store } from "@/db/client";
 import { useLive } from "@/db/live";
+import { localDate } from "@/domain/dates";
 import { formatInr } from "@/domain/money";
+import { exportFileName, exportZip } from "@/features/export";
 import { failedOps, pendingCount, retryFailed } from "@/sync/local";
-import { authConfigured, bindAccount, signOutKeep, signOutRemove, syncNow, useSyncState } from "@/sync/runtime";
+import { authConfigured, bindAccount, deleteAccount, signOutKeep, signOutRemove, syncNow, useSyncState } from "@/sync/runtime";
 import { sendCode, verifyCode } from "@/sync/session";
 import { Button, Card, FormInput, Gap, IconButton, Txt } from "@/ui/components";
 import { ChevronIcon, CloudSyncIcon } from "@/ui/icons";
@@ -30,8 +35,83 @@ export function AccountScreen() {
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {sync.signedIn ? <SignedIn /> : <SignIn />}
+        <YourData signedIn={sync.signedIn} />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+// ---- your data ------------------------------------------------------------------------------
+
+function YourData({ signedIn }: { signedIn: boolean }) {
+  const { colors } = useTheme();
+  const [busy, setBusy] = useState(false);
+
+  const exportNow = async () => {
+    setBusy(true);
+    try {
+      const file = new FsFile(Paths.cache, exportFileName(localDate()));
+      if (file.exists) file.delete();
+      file.create();
+      await file.write(exportZip(store));
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert("Couldn't share", "This phone has no app to share the file with.");
+        return;
+      }
+      await Sharing.shareAsync(file.uri, { mimeType: "application/zip", UTI: "public.zip-archive", dialogTitle: "Export your data" });
+    } catch {
+      Alert.alert("Couldn't export", "Something went wrong making the file. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmDelete = () => {
+    Alert.alert(
+      "Delete your account?",
+      "This permanently deletes your Spencer account, everything backed up in it, and the data on this phone. It can't be undone. Export your data first if you want a copy.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete account",
+          style: "destructive",
+          onPress: async () => {
+            const problem = await deleteAccount();
+            if (problem) Alert.alert("Account not deleted", problem);
+            else router.replace("/onboarding");
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <>
+      <Gap size="xxl" />
+      <Txt variant="heading" accessibilityRole="header">
+        Your data
+      </Txt>
+      <Gap size="sm" />
+      <Card>
+        <Txt variant="bodyStrong">Export your data</Txt>
+        <Txt variant="caption" muted>
+          Everything on this phone as a zip: spreadsheets (CSV) plus a complete JSON copy. Works offline.
+        </Txt>
+        <Button title={busy ? "Preparing…" : "Export"} variant="secondary" size="md" onPress={() => void exportNow()} disabled={busy} />
+      </Card>
+      {signedIn ? (
+        <>
+          <Gap size="md" />
+          <Card>
+            <Txt variant="bodyStrong">Delete account</Txt>
+            <Txt variant="caption" muted>
+              Removes your account and its backup from Spencer&apos;s server, then clears this phone.
+            </Txt>
+            <Button title="Delete account" variant="text" size="md" textStyle={{ color: colors.danger }} onPress={confirmDelete} />
+          </Card>
+        </>
+      ) : null}
+    </>
   );
 }
 

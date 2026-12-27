@@ -398,6 +398,25 @@ class SyncService:
             has_more=len(found) > limit,
         )
 
+    async def snapshot(
+        self, user: CurrentUser, page: int = 1000
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Every live record of every synced entity, for the data export. One consistent read
+        through the same adapters as pull, so a new entity type is exported automatically."""
+        out: dict[str, list[dict[str, Any]]] = {}
+        async with user_transaction(self._session, user.id):
+            for name, adapter in self._adapters.items():
+                records: list[dict[str, Any]] = []
+                cursor = 0
+                while True:
+                    rows = await adapter.changes(user.id, cursor, page)
+                    records += [_record(r) for r in rows if r.deleted_at is None]
+                    if len(rows) < page:
+                        break
+                    cursor = rows[-1].server_seq
+                out[name] = records
+        return out
+
 
 def _clamp(client_time: datetime, current: Row | None) -> datetime:
     """Cap the client's clock at now + 2 minutes, so a phone set in the future can't win forever.

@@ -82,3 +82,8 @@ class UserService:
         async with user_transaction(self._session, current.id):
             user = await self._repo.update(current.id, changes)
             return CurrentUser.from_model(user)
+
+    async def mark_deleted_in_transaction(self, user_id: uuid.UUID, at: datetime) -> None:
+        """For the privacy module: from now on every token for this user is refused
+        (USER_DELETED). The rows themselves are purged by the deletion job."""
+        await self._repo.update(user_id, {"deleted_at": at})

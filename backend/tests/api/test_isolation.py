@@ -28,6 +28,9 @@ SELF_ROUTES = {
     ("GET", "/api/v1/sync/pull"),
     # Voice reads only the caller's categories, defaults and recent rows; it writes nothing.
     ("POST", "/api/v1/voice/extract"),
+    # Export and deletion act on the caller only; tests/api/test_privacy.py checks both.
+    ("GET", "/api/v1/me/export"),
+    ("DELETE", "/api/v1/me"),
 }
 
 

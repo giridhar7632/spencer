@@ -6567,6 +6567,29 @@
       }
     },
     "/api/v1/me": {
+      "delete": {
+        "description": "Deletes your account. Sign-in stops working at once; every row is removed by a\nbackground job within minutes, then your Supabase sign-in is deleted too.",
+        "operationId": "delete_me_api_v1_me_delete",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Deletion scheduled"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Me",
+        "tags": [
+          "me"
+        ]
+      },
       "get": {
         "description": "Current user. The first call after sign-up creates the user row.",
         "operationId": "get_me_api_v1_me_get",
@@ -6650,6 +6673,29 @@
           }
         ],
         "summary": "Update Me",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/export": {
+      "get": {
+        "description": "Every record you have, as JSON and as one CSV per kind of record.",
+        "operationId": "export_me_api_v1_me_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "Everything, as a zip"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Me",
         "tags": [
           "me"
         ]

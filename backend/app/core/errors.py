@@ -25,6 +25,8 @@ class AppError(Exception):
         super().__init__(detail or self.title)
         self.detail = detail or self.title
         self.extra = extra
+        # Per-instance headers (e.g. a computed Retry-After), added to the class-level ones.
+        self.extra_headers: dict[str, str] = {}
 
 
 class NotFoundError(AppError):
@@ -109,7 +111,7 @@ def register_error_handlers(app: FastAPI) -> None:
             detail=exc.detail,
             retryable=exc.retryable,
             extra=exc.extra,
-            headers=exc.headers or None,
+            headers={**exc.headers, **exc.extra_headers} or None,
         )
 
     @app.exception_handler(StarletteHTTPException)

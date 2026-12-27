@@ -70,7 +70,14 @@ async def database_url(embedded_postgres_url: str | None) -> str:
 
 
 def make_settings(**overrides: object) -> Settings:
-    base: dict[str, object] = {"environment": "test", "database_url": UNREACHABLE_DB}
+    # A high rate limit, so suites that make many requests as one user aren't throttled;
+    # tests/api/test_hardening.py sets its own.
+    base: dict[str, object] = {
+        "environment": "test",
+        "database_url": UNREACHABLE_DB,
+        "rate_limit_burst": 100_000,
+        "rate_limit_per_minute": 100_000,
+    }
     base.update(overrides)
     return Settings(**base)  # type: ignore[arg-type]
 
