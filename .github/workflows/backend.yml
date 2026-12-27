@@ -36,8 +36,8 @@ jobs:
       REQUIRE_DB: "1"
     steps:
       # TODO(task 16): pin third-party actions to commit SHAs (plan section 22).
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -58,6 +58,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build image
         run: docker build -t spencer-backend:ci backend

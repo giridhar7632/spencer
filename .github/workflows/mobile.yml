@@ -22,8 +22,8 @@ jobs:
         working-directory: mobile
     steps:
       # TODO(task 16): pin third-party actions to commit SHAs (plan section 22).
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
