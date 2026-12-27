@@ -1,0 +1,71 @@
+{
+  "description": "Savings rate falls more than 5 points (attention); card spending drops (positive); negative savings rate.",
+  "input": {
+    "month_name": "October",
+    "figures": {
+      "income": 1000000,
+      "expense_gross": 1300000,
+      "refunds": 0,
+      "investments": 0
+    },
+    "previous": {
+      "income": 1000000,
+      "expense_gross": 500000,
+      "refunds": 0,
+      "investments": 0
+    },
+    "has_previous": true,
+    "categories": [
+      {
+        "key": "r",
+        "name": "Rent",
+        "amount_paise": 1300000
+      }
+    ],
+    "previous_categories": [
+      {
+        "key": "r",
+        "name": "Rent",
+        "amount_paise": 500000
+      }
+    ],
+    "cash_withdrawn_paise": 200000,
+    "cash_spent_paise": 0,
+    "card_spending_paise": 200000,
+    "previous_card_spending_paise": 800000,
+    "days_counted": 31,
+    "days_without_spending": 30
+  },
+  "expected": [
+    {
+      "code": "TOP_CATEGORIES",
+      "tone": "neutral",
+      "text": "Most of your spending went to Rent ₹13,000."
+    },
+    {
+      "code": "CATEGORY_UP",
+      "tone": "attention",
+      "text": "Rent rose 160% to ₹13,000 (from ₹5,000)."
+    },
+    {
+      "code": "SAVINGS_RATE_CHANGE",
+      "tone": "attention",
+      "text": "You saved -30% of your income, down from 50% last month."
+    },
+    {
+      "code": "CASH_FLOW",
+      "tone": "neutral",
+      "text": "You withdrew ₹2,000 in cash and recorded ₹0 of cash spending."
+    },
+    {
+      "code": "CARD_SPENDING_CHANGE",
+      "tone": "positive",
+      "text": "Card spending was ₹2,000, 75% less than last month."
+    },
+    {
+      "code": "NO_SPEND_DAYS",
+      "tone": "positive",
+      "text": "30 days in October without any spending."
+    }
+  ]
+}

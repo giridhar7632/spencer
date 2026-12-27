@@ -5,7 +5,9 @@
  * Every query counts the same rows: POSTED, not deleted, in [start, end) on the local date.
  */
 import { sql } from "drizzle-orm";
-import { addDays, monthRange } from "@/domain/dates";
+import type { components } from "@/api/schema";
+import { addDays, addMonths, monthLabel, monthName, monthRange } from "@/domain/dates";
+import { buildInsights, change, type CategoryAmount } from "@/domain/insights";
 import {
   byAmountThenName,
   EMPTY_FIGURES,
@@ -118,17 +120,86 @@ export function paymentMethodSpend(store: Store, month: string): MethodSpend[] {
 
 /** Net spending by the account an expense was paid from (or a refund went back to). */
 function spendByAccount(store: Store, start: string, end: string) {
-  return store.db.all<{ id: string | null; type: AccountType | null; amount: number }>(sql`
-    SELECT s.account_id AS id, a.type, sum(s.amount) AS amount
+  return store.db.all<{ id: string | null; name: string | null; type: AccountType | null; amount: number; n: number }>(sql`
+    SELECT s.account_id AS id, a.name, a.type, sum(s.amount) AS amount, sum(s.is_expense) AS n
       FROM (
         SELECT CASE WHEN t.type = 'EXPENSE' THEN t.from_account_id ELSE t.to_account_id END AS account_id,
-               CASE WHEN t.type = 'EXPENSE' THEN t.amount_paise ELSE -t.amount_paise END AS amount
+               CASE WHEN t.type = 'EXPENSE' THEN t.amount_paise ELSE -t.amount_paise END AS amount,
+               CASE WHEN t.type = 'EXPENSE' THEN 1 ELSE 0 END AS is_expense
           FROM transactions t
          WHERE ${spendRows(start, end)}
       ) s
       LEFT JOIN accounts a ON a.id = s.account_id
      GROUP BY s.account_id
   `);
+}
+
+export const NO_ACCOUNT = "No account";
+
+export interface AccountSpend {
+  accountId: string | null;
+  name: string;
+  type: AccountType | null;
+  amountPaise: number;
+  count: number;
+  shareBps: number | null;
+}
+
+/** Net spending per account for a month, largest first. Imported rows without one: "No account". */
+export function accountSpend(store: Store, month: string): AccountSpend[] {
+  const { start, end } = bounds(month);
+  const rows = spendByAccount(store, start, end);
+  const total = rows.reduce((sum, r) => sum + Number(r.amount), 0);
+  return rows
+    .map((r) => ({
+      accountId: r.id,
+      name: r.name ?? NO_ACCOUNT,
+      type: r.type,
+      amountPaise: Number(r.amount),
+      count: Number(r.n),
+      shareBps: shareBps(Number(r.amount), total),
+    }))
+    .sort(byAmountThenName);
+}
+
+export type TrendPoint = Summary & { month: string };
+
+/**
+ * `count` months ending with `last`, oldest first. Zero-filled: a month with nothing recorded
+ * still appears, so the chart's x-axis has no gaps. Same shape as the server's TrendPoint.
+ */
+export function trends(store: Store, last: string, count: number): TrendPoint[] {
+  const first = addMonths(last, -(count - 1));
+  const start = monthRange(first).start;
+  const end = bounds(last).end;
+  const rows = store.db.all<{ month: string; income: number; gross: number; refunds: number; investments: number }>(sql`
+    SELECT substr(t.occurred_on, 1, 7) AS month,
+           coalesce(sum(CASE WHEN t.type = 'INCOME' THEN t.amount_paise END), 0) AS income,
+           coalesce(sum(CASE WHEN t.type = 'EXPENSE' THEN t.amount_paise END), 0) AS gross,
+           coalesce(sum(CASE WHEN t.type = 'REFUND' THEN t.amount_paise END), 0) AS refunds,
+           coalesce(sum(CASE WHEN t.type = 'INVESTMENT' THEN t.amount_paise END), 0) AS investments
+      FROM transactions t
+     WHERE ${counted(start, end)}
+     GROUP BY 1
+  `);
+  const byMonth = new Map(rows.map((r) => [r.month, r]));
+  return Array.from({ length: count }, (_, i) => {
+    const month = addMonths(first, i);
+    const r = byMonth.get(month);
+    const figures: MonthFigures = r
+      ? { income: Number(r.income), expenseGross: Number(r.gross), refunds: Number(r.refunds), investments: Number(r.investments) }
+      : EMPTY_FIGURES;
+    return { month, ...summarize(figures) };
+  });
+}
+
+/** Days in [start, end) with at least one counted expense. */
+function spendDays(store: Store, start: string, end: string): number {
+  if (end <= start) return 0;
+  const row = store.db.get<{ n: number }>(sql`
+    SELECT count(DISTINCT t.occurred_on) AS n FROM transactions t WHERE ${counted(start, end)} AND t.type = 'EXPENSE'
+  `);
+  return Number(row?.n ?? 0);
 }
 
 export interface Balance {
@@ -224,3 +295,109 @@ export function cardSummary(store: Store, month: string): CardSummary {
     outstanding_paise: cards.reduce((sum, c) => sum + (c.balancePaise < 0 ? -c.balancePaise : 0), 0),
   };
 }
+
+// ---- the monthly report ----------------------------------------------------------------------
+
+export type MonthlyReport = components["schemas"]["MonthlyReportOut"];
+
+const TOP_CATEGORIES = 5;
+
+/** Days of `month` that have started by `today` (0 for a future month). */
+export function elapsedDays(month: string, today: string): number {
+  const { start, end } = monthRange(month);
+  if (today < start) return 0;
+  if (today > end) return Number(end.slice(8, 10));
+  return Number(today.slice(8, 10));
+}
+
+const hasActivity = (f: MonthFigures) => f.income !== 0 || f.expenseGross !== 0 || f.refunds !== 0 || f.investments !== 0;
+
+const changeOut = (current: number, previous: number) => {
+  const c = change(current, previous);
+  return { current_paise: current, previous_paise: previous, delta_paise: c.delta, pct_bps: c.pctBps };
+};
+
+/**
+ * The monthly report from the phone's own data, in the server's MonthlyReportOut shape, so one
+ * screen renders either. Mirrors backend/app/modules/reports/service.py.
+ */
+export function monthReport(store: Store, month: string, today: string): MonthlyReport {
+  const previousMonth = addMonths(month, -1);
+  const figures = monthFigures(store, month);
+  const previous = monthFigures(store, previousMonth);
+  const { start, end } = monthRange(month);
+  const categories = categorySpend(store, start, end);
+  const prevRange = monthRange(previousMonth);
+  const previousCategories = categorySpend(store, prevRange.start, prevRange.end);
+  const cash = cashSummary(store, month);
+  const cards = cardSummary(store, month);
+  const hasPrevious = hasActivity(previous);
+  const daysCounted = elapsedDays(month, today);
+  const spentOn = spendDays(store, start, addDays(start, daysCounted));
+  const amounts = (list: CategorySpend[]): CategoryAmount[] =>
+    list.map((c) => ({ key: c.categoryId ?? "", name: c.name, amount_paise: c.amountPaise }));
+  const insights = buildInsights({
+    month_name: monthName(month),
+    figures,
+    previous,
+    has_previous: hasPrevious,
+    categories: amounts(categories),
+    previous_categories: amounts(previousCategories),
+    cash_withdrawn_paise: cash.withdrawals_paise,
+    cash_spent_paise: cash.spending_paise,
+    card_spending_paise: cards.spending_paise,
+    previous_card_spending_paise: hasPrevious ? cardSummary(store, previousMonth).spending_paise : 0,
+    days_counted: daysCounted,
+    days_without_spending: daysCounted - spentOn,
+  });
+  const summary = summarize(figures);
+  const before = summarize(previous);
+  const activeIds = new Set(store.categories().map((c) => c.id));
+  return {
+    month,
+    title: monthLabel(month),
+    is_partial: daysCounted < Number(end.slice(8, 10)),
+    days_counted: daysCounted,
+    summary: { month, ...summary },
+    top_categories: categories
+      .filter((c) => c.amountPaise > 0)
+      .slice(0, TOP_CATEGORIES)
+      .map((c) => ({
+        category_id: c.categoryId,
+        name: c.name,
+        color: c.color,
+        icon: c.icon,
+        is_active: c.categoryId ? activeIds.has(c.categoryId) : true,
+        amount_paise: c.amountPaise,
+        count: c.count,
+        share_bps: c.shareBps,
+      })),
+    payment_methods: paymentMethodSpend(store, month).map((m) => ({
+      payment_method: m.paymentMethod as "UPI" | "CARD" | "CASH" | "UNKNOWN",
+      amount_paise: m.amountPaise,
+      count: m.count,
+      share_bps: m.shareBps,
+    })),
+    cash,
+    credit_cards: cards,
+    changes: {
+      previous_month: previousMonth,
+      income: changeOut(summary.income_paise, before.income_paise),
+      expenses: changeOut(summary.expenses_paise, before.expenses_paise),
+      investments: changeOut(summary.investments_paise, before.investments_paise),
+      savings: changeOut(summary.savings_paise, before.savings_paise),
+      savings_rate: {
+        current_bps: summary.savings_rate_bps,
+        previous_bps: before.savings_rate_bps,
+        delta_bps: summary.savings_rate_bps === null || before.savings_rate_bps === null ? null : summary.savings_rate_bps - before.savings_rate_bps,
+      },
+    },
+    insights,
+  };
+}
+
+/** True when the month has nothing recorded, for the empty state. */
+export function isEmptyMonth(store: Store, month: string): boolean {
+  return !hasActivity(monthFigures(store, month)) && cashSummary(store, month).withdrawals_paise === 0;
+}
+

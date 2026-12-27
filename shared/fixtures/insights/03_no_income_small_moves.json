@@ -1,0 +1,71 @@
+{
+  "description": "No income gives no savings insight; changes under 30% or under ₹1,000 stay quiet; savings rate move under 5 points is not a change.",
+  "input": {
+    "month_name": "September",
+    "figures": {
+      "income": 0,
+      "expense_gross": 1000000,
+      "refunds": 0,
+      "investments": 0
+    },
+    "previous": {
+      "income": 0,
+      "expense_gross": 900000,
+      "refunds": 0,
+      "investments": 0
+    },
+    "has_previous": true,
+    "categories": [
+      {
+        "key": "f",
+        "name": "Food",
+        "amount_paise": 650000
+      },
+      {
+        "key": "t",
+        "name": "Transport",
+        "amount_paise": 350000
+      }
+    ],
+    "previous_categories": [
+      {
+        "key": "f",
+        "name": "Food",
+        "amount_paise": 550000
+      },
+      {
+        "key": "t",
+        "name": "Transport",
+        "amount_paise": 250000
+      },
+      {
+        "key": "x",
+        "name": "Gifts",
+        "amount_paise": 80000
+      }
+    ],
+    "cash_withdrawn_paise": 0,
+    "cash_spent_paise": 20000,
+    "card_spending_paise": 0,
+    "previous_card_spending_paise": 0,
+    "days_counted": 12,
+    "days_without_spending": 0
+  },
+  "expected": [
+    {
+      "code": "TOP_CATEGORIES",
+      "tone": "neutral",
+      "text": "Most of your spending went to Food ₹6,500, Transport ₹3,500."
+    },
+    {
+      "code": "CATEGORY_UP",
+      "tone": "attention",
+      "text": "Transport rose 40% to ₹3,500 (from ₹2,500)."
+    },
+    {
+      "code": "CASH_FLOW",
+      "tone": "neutral",
+      "text": "You withdrew ₹0 in cash and recorded ₹200 of cash spending."
+    }
+  ]
+}

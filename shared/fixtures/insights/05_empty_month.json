@@ -1,0 +1,28 @@
+{
+  "description": "Nothing recorded: no insights at all.",
+  "input": {
+    "month_name": "November",
+    "figures": {
+      "income": 0,
+      "expense_gross": 0,
+      "refunds": 0,
+      "investments": 0
+    },
+    "previous": {
+      "income": 0,
+      "expense_gross": 0,
+      "refunds": 0,
+      "investments": 0
+    },
+    "has_previous": false,
+    "categories": [],
+    "previous_categories": [],
+    "cash_withdrawn_paise": 0,
+    "cash_spent_paise": 0,
+    "card_spending_paise": 0,
+    "previous_card_spending_paise": 0,
+    "days_counted": 0,
+    "days_without_spending": 0
+  },
+  "expected": []
+}

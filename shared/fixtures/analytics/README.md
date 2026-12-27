@@ -23,7 +23,8 @@ Format:
       "categories": [{"category": "food", "amount_paise": 45000, "count": 1, "share_bps": 10000}],
       "payment_methods": [{"payment_method": "UPI", "amount_paise": 45000, "count": 1, "share_bps": 10000}],
       "cash": {"withdrawals_paise": 0, "spending_paise": 0, "remaining_paise": 0},
-      "credit_cards": {"spending_paise": 0, "bill_payments_paise": 0, "outstanding_paise": 0}
+      "credit_cards": {"spending_paise": 0, "bill_payments_paise": 0, "outstanding_paise": 0},
+      "accounts": [{"account": "bank", "amount_paise": 45000, "count": 1, "share_bps": 10000}]
     }
   }
 }

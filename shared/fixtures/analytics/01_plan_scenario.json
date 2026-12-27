@@ -21,6 +21,10 @@
   ],
   "expected": {
     "2026-08": {
+      "accounts": [
+        {"account": "card", "amount_paise": 107400, "count": 1, "share_bps": 6823},
+        {"account": "cash", "amount_paise": 50000, "count": 1, "share_bps": 3177}
+      ],
       "summary": {
         "income_paise": 9000000,
         "expenses_paise": 157400,

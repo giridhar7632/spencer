@@ -1,0 +1,60 @@
+{
+  "description": "No previous month: no comparisons, plain savings rate and card spending.",
+  "input": {
+    "month_name": "July",
+    "figures": {
+      "income": 5000000,
+      "expense_gross": 1000000,
+      "refunds": 0,
+      "investments": 0
+    },
+    "previous": {
+      "income": 0,
+      "expense_gross": 0,
+      "refunds": 0,
+      "investments": 0
+    },
+    "has_previous": false,
+    "categories": [
+      {
+        "key": "f",
+        "name": "Food",
+        "amount_paise": 700000
+      },
+      {
+        "key": "",
+        "name": "Uncategorised",
+        "amount_paise": 300000
+      }
+    ],
+    "previous_categories": [],
+    "cash_withdrawn_paise": 0,
+    "cash_spent_paise": 0,
+    "card_spending_paise": 250050,
+    "previous_card_spending_paise": 0,
+    "days_counted": 31,
+    "days_without_spending": 1
+  },
+  "expected": [
+    {
+      "code": "TOP_CATEGORIES",
+      "tone": "neutral",
+      "text": "Most of your spending went to Food ₹7,000, Uncategorised ₹3,000."
+    },
+    {
+      "code": "SAVINGS_RATE",
+      "tone": "positive",
+      "text": "You saved 80% of your income."
+    },
+    {
+      "code": "CARD_SPENDING",
+      "tone": "neutral",
+      "text": "Card spending was ₹2,500.50."
+    },
+    {
+      "code": "NO_SPEND_DAYS",
+      "tone": "positive",
+      "text": "1 day in July without any spending."
+    }
+  ]
+}

@@ -128,3 +128,24 @@ export function createVoiceApi(baseUrl: string, fetchImpl: typeof fetch = (...ar
     },
   };
 }
+
+export type MonthlyReportOut = components["schemas"]["MonthlyReportOut"];
+
+export interface ReportsApi {
+  monthly(token: string, month: string): Promise<MonthlyReportOut>;
+}
+
+/** GET /reports/monthly/{month}: the server computes it live from the synced ledger. */
+export function createReportsApi(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args)): ReportsApi {
+  const client = makeClient(baseUrl, fetchImpl);
+  return {
+    async monthly(token, month) {
+      const { data, response } = await client.GET("/api/v1/reports/monthly/{month}", {
+        headers: auth(token),
+        params: { path: { month } },
+      });
+      if (!data) throw failure(response);
+      return data;
+    },
+  };
+}

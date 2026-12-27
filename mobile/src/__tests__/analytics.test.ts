@@ -13,7 +13,7 @@ import * as schema from "@/db/schema";
 import { monthRange } from "@/domain/dates";
 import { ratioBps, shareBps } from "@/domain/analytics";
 import { uuid7 } from "@/domain/ids";
-import { cardSummary, cashSummary, categorySpend, monthSummaryFigures, paymentMethodSpend } from "@/features/analytics";
+import { accountSpend, cardSummary, cashSummary, categorySpend, monthSummaryFigures, paymentMethodSpend } from "@/features/analytics";
 import { type Database, Store } from "@/repositories";
 
 const FIXTURES = path.join(__dirname, "../../../shared/fixtures/analytics");
@@ -139,6 +139,17 @@ describe.each(files)("%s", (file) => {
         expect(
           Object.fromEntries(Object.keys(expected.credit_cards).map((k) => [k, got[k as keyof typeof got]])),
         ).toEqual(expected.credit_cards);
+      });
+    }
+    if (expected.accounts) {
+      test(`${month} accounts`, () => {
+        const got = accountSpend(store, month).map((a) => ({
+          account: a.accountId ? keyOf.get(a.accountId) : null,
+          amount_paise: a.amountPaise,
+          count: a.count,
+          share_bps: a.shareBps,
+        }));
+        expect(got).toEqual(expected.accounts);
       });
     }
   }

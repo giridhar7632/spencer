@@ -22,6 +22,7 @@
       "credit_cards": {"spending_paise": 31200, "bill_payments_paise": 0, "outstanding_paise": 31200}
     },
     "2026-08": {
+      "accounts": [{"account": "card", "amount_paise": -9000, "count": 0, "share_bps": null}],
       "summary": {
         "income_paise": 0,
         "expenses_paise": -9000,

@@ -1,0 +1,111 @@
+{
+  "description": "Every rule fires: top categories, category moves both ways, savings rate change, cash, card change, no-spend days.",
+  "input": {
+    "month_name": "August",
+    "figures": {
+      "income": 9000000,
+      "expense_gross": 2500000,
+      "refunds": 0,
+      "investments": 0
+    },
+    "previous": {
+      "income": 9000000,
+      "expense_gross": 1800000,
+      "refunds": 0,
+      "investments": 0
+    },
+    "has_previous": true,
+    "categories": [
+      {
+        "key": "f",
+        "name": "Food",
+        "amount_paise": 1200000
+      },
+      {
+        "key": "s",
+        "name": "Shopping",
+        "amount_paise": 800000
+      },
+      {
+        "key": "t",
+        "name": "Transport",
+        "amount_paise": 300000
+      },
+      {
+        "key": "b",
+        "name": "Bills",
+        "amount_paise": 200000
+      }
+    ],
+    "previous_categories": [
+      {
+        "key": "f",
+        "name": "Food",
+        "amount_paise": 600000
+      },
+      {
+        "key": "s",
+        "name": "Shopping",
+        "amount_paise": 800000
+      },
+      {
+        "key": "t",
+        "name": "Transport",
+        "amount_paise": 500000
+      },
+      {
+        "key": "e",
+        "name": "Education",
+        "amount_paise": 400000
+      }
+    ],
+    "cash_withdrawn_paise": 1000000,
+    "cash_spent_paise": 450000,
+    "card_spending_paise": 900000,
+    "previous_card_spending_paise": 600000,
+    "days_counted": 31,
+    "days_without_spending": 6
+  },
+  "expected": [
+    {
+      "code": "TOP_CATEGORIES",
+      "tone": "neutral",
+      "text": "Most of your spending went to Food ₹12,000, Shopping ₹8,000, Transport ₹3,000."
+    },
+    {
+      "code": "CATEGORY_UP",
+      "tone": "attention",
+      "text": "Food rose 100% to ₹12,000 (from ₹6,000)."
+    },
+    {
+      "code": "CATEGORY_DOWN",
+      "tone": "positive",
+      "text": "Education fell 100% to ₹0 (from ₹4,000)."
+    },
+    {
+      "code": "CATEGORY_DOWN",
+      "tone": "positive",
+      "text": "Transport fell 40% to ₹3,000 (from ₹5,000)."
+    },
+    {
+      "code": "SAVINGS_RATE_CHANGE",
+      "tone": "attention",
+      "text": "You saved 72.2% of your income, down from 80% last month."
+    },
+    {
+      "code": "CASH_FLOW",
+      "tone": "neutral",
+      "text": "You withdrew ₹10,000 in cash and recorded ₹4,500 of cash spending."
+    },
+    {
+      "code": "CARD_SPENDING_CHANGE",
+      "tone": "attention",
+      "text": "Card spending was ₹9,000, 50% more than last month."
+    },
+    {
+      "code": "NO_SPEND_DAYS",
+      "tone": "positive",
+      "text": "6 days in August without any spending."
+    }
+  ]
+}

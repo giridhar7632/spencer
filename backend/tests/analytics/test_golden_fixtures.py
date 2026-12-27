@@ -85,3 +85,15 @@ async def test_fixture(
             body = r.json()
             got = {k: body[k] for k in expected["credit_cards"]}
             assert got == expected["credit_cards"], month
+        if "accounts" in expected:
+            r = await api.get("/api/v1/analytics/accounts", headers=headers, params=params)
+            got = [
+                {
+                    "account": names.get(str(i["account_id"])) if i["account_id"] else None,
+                    "amount_paise": i["amount_paise"],
+                    "count": i["count"],
+                    "share_bps": i["share_bps"],
+                }
+                for i in r.json()["items"]
+            ]
+            assert got == expected["accounts"], month

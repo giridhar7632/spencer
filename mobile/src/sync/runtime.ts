@@ -11,7 +11,7 @@ import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { store } from "@/db/client";
 import { processVoiceDrafts, type ProcessResult } from "@/features/voice";
-import { createSyncApi, createVoiceApi } from "./api";
+import { createReportsApi, createSyncApi, createVoiceApi, type MonthlyReportOut } from "./api";
 import { SyncEngine, type SyncStatus } from "./engine";
 import { getMeta, pendingCount, setMeta, wipeAll } from "./local";
 import { apiUrl, authConfigured, authPort, currentEmail, signOutSession } from "./session";
@@ -145,6 +145,28 @@ export async function readVoiceNotes(): Promise<ProcessResult> {
   const result = await processVoiceDrafts(store, { api: voiceApi, token: () => authPort.token(), timezone });
   if (result.stopped === "unavailable") voiceTimer = setTimeout(() => void readVoiceNotes(), VOICE_RETRY_MS);
   return result;
+}
+
+// ---- server reports ------------------------------------------------------------------------
+
+const reportsApi = createReportsApi(apiUrl || "http://localhost");
+
+/**
+ * The server's report for a month, or null when it can't be trusted to match this phone: not
+ * signed in, offline, or local changes not pushed yet (the server would miss them). Callers
+ * show the phone's own report meanwhile; the two use the same rules and fixtures.
+ */
+export async function serverReport(month: string): Promise<MonthlyReportOut | null> {
+  if (!state.signedIn || pendingCount(store) > 0) return null;
+  const net = await NetInfo.fetch();
+  if (!net.isConnected || net.isInternetReachable === false) return null;
+  const token = await authPort.token();
+  if (!token) return null;
+  try {
+    return await reportsApi.monthly(token, month);
+  } catch {
+    return null;
+  }
 }
 
 // ---- account actions -----------------------------------------------------------------------

@@ -14,6 +14,10 @@
   ],
   "expected": {
     "2026-08": {
+      "accounts": [
+        {"account": "bank", "amount_paise": 20000, "count": 2, "share_bps": 6667},
+        {"account": null, "amount_paise": 10000, "count": 1, "share_bps": 3333}
+      ],
       "summary": {
         "income_paise": 0,
         "expenses_paise": 30000,
