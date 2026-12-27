@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { db, store } from "@/db/client";
 import { localDate } from "@/domain/dates";
+import { startReminders, useNotificationTaps } from "@/features/notifications";
 import { materialize } from "@/features/recurring";
 import migrations from "@/db/migrations/migrations";
 import { startSync } from "@/sync/runtime";
@@ -17,12 +18,14 @@ import { space, useTheme } from "@/ui/theme";
 export default function RootLayout() {
   const { colors, dark } = useTheme();
   const { success, error } = useMigrations(db, migrations);
+  useNotificationTaps(success);
   // Sync starts only once the tables exist; it is a no-op until the user signs in.
   useEffect(() => {
     if (!success) return;
     // Regular payments due while the app was closed are added before anything is shown or synced.
     materialize(store, localDate());
     startSync();
+    startReminders();
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") materialize(store, localDate()); // a new day may have started
     });

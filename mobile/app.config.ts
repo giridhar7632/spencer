@@ -24,6 +24,15 @@ const config: ExpoConfig = {
     "expo-secure-store",
     "expo-sharing",
     [
+      "expo-notifications",
+      {
+        // Local notifications only (no push), so no APNs entitlement or Firebase file is needed.
+        icon: "./assets/notification-icon.png",
+        color: "#023E8A",
+        enableRemoteNotifications: false,
+      },
+    ],
+    [
       "expo-speech-recognition",
       {
         microphonePermission: "Spencer listens while you hold the Add button, to note expenses by voice.",

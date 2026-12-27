@@ -1,13 +1,13 @@
 /**
- * Backup & sync: email sign-in (6-digit code), sync status, "Needs attention" and sign-out,
- * plus "Your data": export everything (works offline) and delete the account.
+ * Settings: Backup & sync (email sign-in with a 6-digit code, sync status, "Needs attention",
+ * sign-out), Notifications (local reminders) and Your data (export, works offline; delete).
  * Spencer works fully without an account; signing in only adds the cloud copy.
  */
 import { File as FsFile, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { OutboxOp } from "@/db/schema";
 import { store } from "@/db/client";
@@ -15,10 +15,12 @@ import { useLive } from "@/db/live";
 import { localDate } from "@/domain/dates";
 import { formatInr } from "@/domain/money";
 import { exportFileName, exportZip } from "@/features/export";
+import { askForNotifications, notificationsAllowed, syncReminders } from "@/features/notifications";
+import { DAILY_TIMES, loadReminderSettings, type ReminderSettings, saveReminderSettings, timeLabel } from "@/features/reminders";
 import { failedOps, pendingCount, retryFailed } from "@/sync/local";
 import { authConfigured, bindAccount, deleteAccount, signOutKeep, signOutRemove, syncNow, useSyncState } from "@/sync/runtime";
 import { sendCode, verifyCode } from "@/sync/session";
-import { Button, Card, FormInput, Gap, IconButton, Txt } from "@/ui/components";
+import { Button, Card, FormInput, Gap, IconButton, Picker, SwitchRow, Txt } from "@/ui/components";
 import { ChevronIcon, CloudSyncIcon } from "@/ui/icons";
 import { iconSize, radius, space, useTheme } from "@/ui/theme";
 
@@ -30,14 +32,90 @@ export function AccountScreen() {
       <View style={styles.header}>
         <IconButton label="Back" onPress={() => router.back()} icon={<ChevronIcon direction="left" size={iconSize.md} color={colors.text} />} />
         <Txt variant="heading" accessibilityRole="header" style={styles.fill}>
-          Backup & sync
+          Settings
         </Txt>
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Txt variant="heading" accessibilityRole="header">
+          Backup & sync
+        </Txt>
+        <Gap size="sm" />
         {sync.signedIn ? <SignedIn /> : <SignIn />}
+        <NotificationSettings />
         <YourData signedIn={sync.signedIn} />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+// ---- notifications --------------------------------------------------------------------------
+
+function NotificationSettings() {
+  const [settings, setSettings] = useState<ReminderSettings>(() => loadReminderSettings(store));
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const check = () => void notificationsAllowed().then(setAllowed);
+    check();
+    const sub = AppState.addEventListener("change", (s) => s === "active" && check()); // back from Settings
+    return () => sub.remove();
+  }, []);
+
+  const change = async (patch: Partial<ReminderSettings>) => {
+    const turningOn = Object.entries(patch).some(([k, v]) => k !== "dailyTime" && v === true);
+    setSettings(saveReminderSettings(store, patch));
+    if (turningOn && !allowed) setAllowed(await askForNotifications());
+    else await syncReminders();
+  };
+
+  const anyOn = settings.monthly || settings.approvals || settings.daily;
+  return (
+    <>
+      <Gap size="xxl" />
+      <Txt variant="heading" accessibilityRole="header">
+        Notifications
+      </Txt>
+      <Gap size="sm" />
+      <Card>
+        <SwitchRow
+          label="Monthly summary"
+          description="9:00 AM on the 1st: last month's report is ready."
+          value={settings.monthly}
+          onValueChange={(monthly) => void change({ monthly })}
+        />
+        <SwitchRow
+          label="Payments to review"
+          description="On the day a regular payment that needs your OK is due."
+          value={settings.approvals}
+          onValueChange={(approvals) => void change({ approvals })}
+        />
+        <SwitchRow
+          label="Daily reminder"
+          description="A nudge to add the day's spending."
+          value={settings.daily}
+          onValueChange={(daily) => void change({ daily })}
+        />
+        {settings.daily ? (
+          <Picker
+            label="Remind me at"
+            value={settings.dailyTime}
+            options={DAILY_TIMES.map((t) => ({ value: t, label: timeLabel(t) }))}
+            onValueChange={(dailyTime) => void change({ dailyTime })}
+          />
+        ) : null}
+        {anyOn && allowed === false ? (
+          <>
+            <Txt variant="caption" muted>
+              Notifications are turned off for Spencer in your phone&apos;s settings, so these won&apos;t appear.
+            </Txt>
+            <Button title="Open phone settings" variant="secondary" size="md" onPress={() => void Linking.openSettings()} />
+          </>
+        ) : null}
+        <Txt variant="caption" muted>
+          Made on this phone, so they work offline. Nothing about your money leaves the phone.
+        </Txt>
+      </Card>
+    </>
   );
 }
 

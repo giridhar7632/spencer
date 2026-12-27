@@ -281,7 +281,7 @@ function SyncButton() {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={sync.signedIn ? `Backup and sync${alert ? ", needs attention" : ""}` : "Back up your data"}
+      accessibilityLabel={`Settings, backup and sync${alert ? ", needs attention" : ""}`}
       onPress={() => router.push("/account")}
       style={({ pressed }) => [styles.heroButton, { opacity: pressed ? 0.7 : 1 }]}
     >

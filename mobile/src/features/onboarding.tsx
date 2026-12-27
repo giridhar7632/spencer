@@ -45,6 +45,7 @@ import {
   CardViewIcon,
   ChevronIcon,
   ClipboardIcon,
+  BellIcon,
   CloudSyncIcon,
   HomeIcon,
   ShieldIcon,
@@ -563,6 +564,10 @@ function Finish({ draft }: { draft: Draft }) {
         />
         <Txt variant="caption" muted>
           Create an account any time later to back up your data and use it on other devices.
+        </Txt>
+        <Row label="Monthly summary" left={<Tile Icon={BellIcon} color={CATEGORY_COLORS.yellow} />} divider />
+        <Txt variant="caption" muted>
+          On the 1st, a note that last month&apos;s summary is ready. Your phone will ask to allow notifications.
         </Txt>
       </Card>
     </View>
