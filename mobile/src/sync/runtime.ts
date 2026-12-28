@@ -26,12 +26,15 @@ export interface SyncState {
   message: string | null;
 }
 
+// Nothing here may touch the database when this file loads: Expo Router loads every screen
+// (and so this module) before the root layout has run the migrations, and on a fresh install
+// the tables don't exist yet. startSync fills in the stored values.
 let state: SyncState = {
   signedIn: false, // set by startSync once the stored session has been read
-  email: getMeta(store, "bound_email"),
+  email: null,
   running: false,
   last: null,
-  lastSyncAt: getMeta(store, "last_sync_at"),
+  lastSyncAt: null,
   message: null,
 };
 const listeners = new Set<() => void>();
@@ -100,6 +103,7 @@ let started = false;
 export function startSync(): void {
   if (started) return;
   started = true;
+  update({ email: getMeta(store, "bound_email"), lastSyncAt: getMeta(store, "last_sync_at") });
   engine.recover();
   let online = true;
   NetInfo.addEventListener((net) => {
