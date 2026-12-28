@@ -42,7 +42,7 @@ class BaseRepository[ModelT: SyncColumns]:
     """Data access for one synced table. Every write goes through `save`.
 
     `save` stamps the sync columns (version, server_seq, timestamps). Nothing else may write to
-    these tables, otherwise changes would be invisible to `/sync/pull` (plan section 8).
+    these tables, otherwise changes would be invisible to `/sync/pull`.
     All reads are scoped by user_id; row-level security is a second line of defence.
     """
 

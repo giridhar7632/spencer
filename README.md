@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="Spencer. Log an expense in a few seconds. Even offline." width="100%">
+  <img src="assets/banner.svg" alt="Spencer. Log an expense in a few seconds. Even offline." width="100%">
 </p>
 
 <p align="center">

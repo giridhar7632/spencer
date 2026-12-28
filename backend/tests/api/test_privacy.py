@@ -1,4 +1,4 @@
-"""Export and account deletion (plan section 21)."""
+"""Export and account deletion."""
 
 import csv
 import io

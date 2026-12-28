@@ -1,5 +1,5 @@
 /**
- * When the engine runs, and what the UI sees of it (plan section 3).
+ * When the engine runs, and what the UI sees of it.
  *
  * Triggers: app start, coming back online, app to the foreground, local writes (debounced 2 s),
  * every 15 minutes while open, and a retry after a failure (the engine's backoff). Only one run

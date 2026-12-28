@@ -1,5 +1,5 @@
 /**
- * Monthly report insights: deterministic rules with templated wording (plan section 16).
+ * Monthly report insights: deterministic rules with templated wording.
  * A line-by-line port of backend/app/modules/reports/insights.py; both run the shared fixtures
  * in shared/fixtures/insights, so the report reads the same offline as it does from the server.
  */

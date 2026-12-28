@@ -1,4 +1,4 @@
-"""Server-only bookkeeping for the sync protocol (plan section 8). Never synced to the phone."""
+"""Server-only bookkeeping for the sync protocol. Never synced to the phone."""
 
 import uuid
 from datetime import datetime

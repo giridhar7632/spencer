@@ -1,6 +1,6 @@
 """The monthly report: analytics figures plus deterministic insights, computed on request.
 
-The stored snapshot for push notifications (plan section 16) arrives with Task 17; this
+The stored snapshot for push notifications arrives with Task 17; this
 endpoint always computes live so it reflects edits to past months.
 """
 

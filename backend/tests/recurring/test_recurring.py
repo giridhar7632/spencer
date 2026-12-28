@@ -1,4 +1,4 @@
-"""Recurring rules through the API and the worker (plan sections 14 and 20)."""
+"""Recurring rules through the API and the worker."""
 
 import asyncio
 from datetime import date, timedelta

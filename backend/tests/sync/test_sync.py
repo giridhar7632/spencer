@@ -1,4 +1,4 @@
-"""The sync protocol end to end (plan section 8 and the sync row of section 20)."""
+"""The sync protocol end to end."""
 
 import asyncio
 import uuid

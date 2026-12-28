@@ -1,6 +1,6 @@
 """Ledger rules. Pure functions: no database, no web framework.
 
-One row per financial event (plan section 5). How each type moves money:
+One row per financial event. How each type moves money:
 
     type        from_account   to_account            category        effect
     EXPENSE     required*      none                  required*       from -amount; is spending

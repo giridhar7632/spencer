@@ -1,4 +1,4 @@
-"""Recurring rules: create, edit, pause/resume, preview, and materialisation (plan section 14).
+"""Recurring rules: create, edit, pause/resume, preview, and materialisation.
 
 Materialisation creates every due occurrence up to the user's local today, with deterministic
 ids, then moves the rule's `next_occurrence_on` past today. Running it twice creates nothing the

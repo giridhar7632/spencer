@@ -1,5 +1,5 @@
 /**
- * Voice entry on the phone (plan section 13). No React here, so all of it runs in Jest.
+ * Voice entry on the phone. No React here, so all of it runs in Jest.
  *
  * A spoken note becomes a `voice_drafts` row (status queued) the moment you confirm the text,
  * online or not. `processVoiceDrafts` sends queued notes to POST /voice/extract when there is a

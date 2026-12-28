@@ -34,7 +34,7 @@ class User(Base):
 
 
 class UserSyncState(Base):
-    """Per-user change counter. Its row lock serialises a user's writes (see plan section 8)."""
+    """Per-user change counter. Its row lock serialises a user's writes."""
 
     __tablename__ = "user_sync_state"
 

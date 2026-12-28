@@ -1,4 +1,4 @@
-"""Recurrence math (plan section 14). Pure functions; mirrored by mobile/src/domain/recurrence.ts
+"""Recurrence math. Pure functions; mirrored by mobile/src/domain/recurrence.ts
 and checked against the same shared fixtures (shared/fixtures/recurrence).
 
 Monthly rules keep a `day_of_month` anchor and clamp it to each month's length: day 31 gives

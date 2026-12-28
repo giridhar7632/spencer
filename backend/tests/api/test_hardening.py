@@ -1,4 +1,4 @@
-"""Per-user rate limits and request size limits (plan section 21)."""
+"""Per-user rate limits and request size limits."""
 
 from collections.abc import AsyncIterator, Callable
 

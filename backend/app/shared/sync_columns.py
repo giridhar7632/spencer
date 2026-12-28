@@ -1,4 +1,4 @@
-"""Columns every synced, user-owned table carries (plan section 7)."""
+"""Columns every synced, user-owned table carries."""
 
 import uuid
 from datetime import datetime

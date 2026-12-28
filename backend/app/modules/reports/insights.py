@@ -1,4 +1,4 @@
-"""Monthly report insights. Deterministic rules with templated wording (plan section 16).
+"""Monthly report insights. Deterministic rules with templated wording.
 
 No LLM is involved: every figure comes from the ledger, and the same inputs always produce the
 same insights in the same order.

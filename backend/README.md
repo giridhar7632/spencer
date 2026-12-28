@@ -27,8 +27,9 @@ Or with Docker: `docker compose up --build` from the repo root.
 ## Auth
 
 `SUPABASE_URL` selects the project whose tokens are accepted. The issuer and JWKS URL derive from it.
-The API connects as the restricted `app_rw` role; run migrations as the owner role. See
-`docs/adr/0001-tooling-and-versions.md` for the details and the Supabase one-time role setup.
+The API connects as the restricted `app_rw` role; run migrations as the owner role. On
+Supabase, give that role a login once in the SQL editor
+(`ALTER ROLE app_rw LOGIN PASSWORD '...';`) and put it in `DATABASE_URL`.
 
 ## Admin commands
 

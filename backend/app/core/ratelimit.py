@@ -1,7 +1,7 @@
 """Per-user request rate limit: a token bucket per key, kept in process memory.
 
-Right for one API instance (plan section 21). With several instances each would allow the full
-rate, so scaling out means moving the buckets to Postgres or Redis; the ADR records this.
+Right for one API instance. With several instances each would allow the full
+rate, so scaling out means moving the buckets to Postgres or Redis.
 """
 
 import math

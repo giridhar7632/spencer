@@ -1,5 +1,5 @@
 /**
- * The sync engine (plan section 8): drains the outbox to POST /sync/push, then pulls server
+ * The sync engine: drains the outbox to POST /sync/push, then pulls server
  * changes after the saved cursor. Pure TypeScript over the Store and a SyncApi, so Jest drives it
  * with a fake API and an in-memory SQLite. The scheduler (scheduler.ts) decides when it runs.
  *

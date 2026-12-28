@@ -1,5 +1,5 @@
 /**
- * The six onboarding steps (plan section 11). Data and writes live in onboarding-logic.ts;
+ * The six onboarding steps. Data and writes live in onboarding-logic.ts;
  * this file only renders. Nothing here needs the network.
  */
 import { useEffect, useState } from "react";

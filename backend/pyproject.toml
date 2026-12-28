@@ -68,7 +68,7 @@ markers = [
     "integration: needs a real Postgres (set DATABASE_URL; CI sets REQUIRE_DB=1)",
 ]
 
-# Module boundaries (plan section 4): modules call each other's *services*, never each other's
+# Module boundaries: modules call each other's *services*, never each other's
 # repositories or models. `core` and `shared` never import feature modules.
 [tool.importlinter]
 root_package = "app"

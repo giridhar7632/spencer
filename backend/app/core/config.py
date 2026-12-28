@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     # Strings longer than this are truncated by the logging redactor.
     log_max_string_length: int = Field(default=256, ge=16)
 
-    # Voice entry (plan section 13). Without a key, POST /voice/extract answers 503.
+    # Voice entry. Without a key, POST /voice/extract answers 503.
     openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-4o-mini"
     openai_timeout_seconds: float = Field(default=15.0, gt=0)
@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     # never ship this key in the app. Without it the worker deletes the data and logs a warning.
     supabase_service_role_key: SecretStr | None = None
 
-    # Per-user rate limit (token bucket, in process: right for one instance; see the ADR).
+    # Per-user rate limit (token bucket, in process: right for one instance).
     rate_limit_per_minute: int = Field(default=120, ge=1)
     rate_limit_burst: int = Field(default=60, ge=1)
 

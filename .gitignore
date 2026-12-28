@@ -9,8 +9,16 @@ __pycache__/
 !.env.example
 node_modules/
 .DS_Store
-.kiromobile/.expo/
+mobile/.expo/
 mobile/dist/
 mobile/ios/
 mobile/android/
-.kiro
+
+# Private: design notes and AI agent setup stay on this machine only.
+docs/
+.kiro/
+AGENTS.md
+**/AGENTS.md
+CLAUDE.md
+skills-lock.json
+.agents/

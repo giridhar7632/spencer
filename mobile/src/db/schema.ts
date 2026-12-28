@@ -1,5 +1,5 @@
 /**
- * Local SQLite schema (plan section 6). The phone's database is the UI's source of truth.
+ * Local SQLite schema. The phone's database is the UI's source of truth.
  *
  * Synced tables mirror the server's, without user_id (one device database has one owner) and
  * with three local sync columns. Money is INTEGER paise, dates are ISO text, booleans are 0/1.

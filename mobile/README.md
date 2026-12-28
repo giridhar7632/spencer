@@ -28,4 +28,4 @@ Layout:
 - `src/domain/` pure rules mirrored from the backend (money, account inference, ids, dates, seed)
 - `src/repositories.ts` every write: row + outbox entry in one transaction
 - `src/features/` onboarding logic (tested) and its screens
-- `src/ui/` theme tokens, all base components in one file, icons from `docs/icons.tsx`
+- `src/ui/` theme tokens, all base components in one file

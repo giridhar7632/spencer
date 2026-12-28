@@ -1,4 +1,4 @@
-"""The sync protocol (plan section 8).
+"""The sync protocol.
 
 Push: every operation runs in its own SAVEPOINT inside one user transaction, so one rejected
 operation never rolls back the others. A replayed op_id returns the stored result. A stale

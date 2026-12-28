@@ -1,4 +1,4 @@
-"""A Postgres job queue for the worker (plan section 4).
+"""A Postgres job queue for the worker.
 
 - `enqueue` with a dedupe key adds nothing while a job with the same key is queued or running.
 - `claim` takes the oldest due job with FOR UPDATE SKIP LOCKED, so two workers never take the

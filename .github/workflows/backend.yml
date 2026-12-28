@@ -35,7 +35,7 @@ jobs:
       TEST_DATABASE_URL: postgresql+asyncpg://spencer:spencer@localhost:5432/spencer
       REQUIRE_DB: "1"
     steps:
-      # TODO(task 16): pin third-party actions to commit SHAs (plan section 22).
+      # TODO: pin third-party actions to commit SHAs.
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
         with:

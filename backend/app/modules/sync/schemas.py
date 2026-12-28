@@ -1,4 +1,4 @@
-"""Wire format of /sync/push and /sync/pull (plan section 8)."""
+"""Wire format of /sync/push and /sync/pull."""
 
 import uuid
 from typing import Annotated, Any, Literal

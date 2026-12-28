@@ -1,4 +1,4 @@
-// Icon set supplied in docs/icons.tsx. Changes from the original: icons from BasketIcon onward
+// The app's icon set. Changes from the original set: icons from BasketIcon onward
 // now honour `size` (they hard-coded 24), and renderHabitIcon became CategoryIcon.
 import * as React from "react";
 import { StyleProp, ViewStyle } from "react-native";

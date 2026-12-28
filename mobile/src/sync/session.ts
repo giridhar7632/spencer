@@ -1,5 +1,5 @@
 /**
- * Supabase email sign-in and the encrypted session store (plan section 10).
+ * Supabase email sign-in and the encrypted session store.
  *
  * A Supabase session can be larger than SecureStore reliably holds, so the session is encrypted
  * with AES-GCM (expo-crypto) under a random 256-bit key kept in SecureStore, and only the

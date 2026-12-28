@@ -10,7 +10,7 @@ class ChangeRecorder:
     The UPDATE takes a row lock on the user's `user_sync_state` row that is held until the
     surrounding transaction ends. That serialises one user's writes, so sequence order equals
     commit order and a client pulling `server_seq > cursor` can never skip a change that
-    commits late (plan section 8). A global Postgres sequence cannot give that guarantee.
+    commits late. A global Postgres sequence cannot give that guarantee.
 
     The allocation lives in the caller's transaction: if the write rolls back, so does the number.
     """

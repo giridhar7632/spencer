@@ -1,5 +1,5 @@
 /**
- * Local notifications (plan section 16, all on the phone: no server, no push service).
+ * Local notifications (all on the phone: no server, no push service).
  *
  *   Monthly summary   09:00 on the 1st: "Your August summary" -> opens August's report.
  *                     On by default. The next three are kept scheduled, so it still arrives

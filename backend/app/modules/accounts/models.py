@@ -45,7 +45,7 @@ class Account(SyncColumns, Base):
     type: Mapped[str] = mapped_column(Text)
     institution: Mapped[str | None] = mapped_column(Text)
     opening_balance_paise: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
-    # Balances count only ledger entries on/after this date (plan section 7).
+    # Balances count only ledger entries on/after this date.
     opening_balance_on: Mapped[date | None] = mapped_column(Date)
     is_archived: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     sort_order: Mapped[int] = mapped_column(Integer, server_default=text("0"))
