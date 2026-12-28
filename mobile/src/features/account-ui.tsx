@@ -251,8 +251,8 @@ function SignIn() {
       <Gap size="xl" />
       {!authConfigured ? (
         <Txt muted>
-          Sign-in isn&apos;t set up in this build. Set EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY and
-          EXPO_PUBLIC_API_URL, then rebuild.
+          Sign-in isn&apos;t set up in this build. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+          (plus EXPO_PUBLIC_API_URL when EXPO_PUBLIC_BACKEND=server), then rebuild.
         </Txt>
       ) : sentTo === null ? (
         <View style={styles.form}>

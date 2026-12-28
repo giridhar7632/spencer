@@ -23,10 +23,11 @@ jobs:
         working-directory: mobile
     env:
       CI: "1"
-      # All optional. Without them the app runs fully offline; sign-in and sync stay hidden.
       EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
       EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+      EXPO_PUBLIC_BACKEND: ${{ vars.EXPO_PUBLIC_BACKEND }}
+      EXPO_PUBLIC_LLM_URL: ${{ secrets.EXPO_PUBLIC_LLM_URL }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
       - name: Checkout code

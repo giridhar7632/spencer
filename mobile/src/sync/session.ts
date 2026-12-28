@@ -85,10 +85,20 @@ export const encryptedStorage = {
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 export const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "";
+export const supabaseUrl = url ?? "";
+export const supabaseKey = publishableKey ?? "";
+/** The LLM function (e.g. on Vercel) for voice notes in direct Supabase mode. */
+export const llmUrl = process.env.EXPO_PUBLIC_LLM_URL ?? "";
 
-/** null when this build has no Supabase or API settings (sign-in then explains that). */
+/**
+ * Where sync goes. "supabase" (the default): straight to Supabase's database functions
+ * (mobile/supabase/schema.sql), no server to run. "server": the Python API at EXPO_PUBLIC_API_URL.
+ */
+export const backend: "supabase" | "server" = process.env.EXPO_PUBLIC_BACKEND === "server" ? "server" : "supabase";
+
+/** null when this build has no Supabase (or, in server mode, API) settings; sign-in explains that. */
 export const supabase: SupabaseClient | null =
-  url && publishableKey && apiUrl
+  url && publishableKey && (backend === "supabase" || apiUrl)
     ? createClient(url, publishableKey, {
         auth: { storage: encryptedStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
       })

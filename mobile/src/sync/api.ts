@@ -164,3 +164,55 @@ export function createAccountApi(baseUrl: string, fetchImpl: typeof fetch = (...
     },
   };
 }
+
+// ---- direct Supabase mode ------------------------------------------------------------------
+// The same contracts as above, served by the database functions in mobile/supabase/schema.sql
+// through Supabase's API (POST /rest/v1/rpc/<function>). Token handling is identical: an
+// expired token answers 401, so the engine refreshes the session and retries once.
+
+/** POST /rest/v1/rpc/<fn> with the user's token. Network failures and timeouts are ApiErrors. */
+export async function callRpc<T>(
+  supabaseUrl: string,
+  publishableKey: string,
+  token: string,
+  fn: string,
+  args: Record<string, unknown>,
+  fetchImpl: typeof fetch = (...a) => fetch(...a),
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetchImpl(`${supabaseUrl.replace(/\/+$/, "")}/rest/v1/rpc/${fn}`, {
+      method: "POST",
+      headers: { apikey: publishableKey, ...auth(token), "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    throw new ApiError("network", error instanceof Error ? error.message : "network error");
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) throw failure(response);
+  const text = await response.text();
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+export function createSupabaseSyncApi(supabaseUrl: string, publishableKey: string, fetchImpl?: typeof fetch): SyncApi {
+  const rpc = <T>(token: string, fn: string, args: Record<string, unknown>) =>
+    callRpc<T>(supabaseUrl, publishableKey, token, fn, args, fetchImpl);
+  return {
+    me: (token) => rpc<Me>(token, "sync_me", {}),
+    push: (token, body) => rpc<PushOut>(token, "sync_push", { operations: body.operations }),
+    pull: (token, cursor, limit) => rpc<PullOut>(token, "sync_pull", { p_cursor: cursor, p_limit: limit }),
+  };
+}
+
+export function createSupabaseAccountApi(supabaseUrl: string, publishableKey: string, fetchImpl?: typeof fetch): AccountApi {
+  return {
+    async deleteMe(token) {
+      await callRpc<null>(supabaseUrl, publishableKey, token, "delete_my_account", {}, fetchImpl);
+    },
+  };
+}

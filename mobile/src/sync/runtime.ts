@@ -11,10 +11,29 @@ import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { store } from "@/db/client";
 import { processVoiceDrafts, type ProcessResult } from "@/features/voice";
-import { createAccountApi, createReportsApi, createSyncApi, createVoiceApi, type MonthlyReportOut } from "./api";
+import { createDirectVoiceApi } from "@/features/voice-direct";
+import {
+  createAccountApi,
+  createReportsApi,
+  createSupabaseAccountApi,
+  createSupabaseSyncApi,
+  createSyncApi,
+  createVoiceApi,
+  type MonthlyReportOut,
+} from "./api";
 import { SyncEngine, type SyncStatus } from "./engine";
 import { getMeta, pendingCount, setMeta, wipeAll } from "./local";
-import { apiUrl, authConfigured, authPort, currentEmail, signOutSession } from "./session";
+import {
+  apiUrl,
+  authConfigured,
+  authPort,
+  backend,
+  currentEmail,
+  llmUrl,
+  signOutSession,
+  supabaseKey,
+  supabaseUrl,
+} from "./session";
 
 export interface SyncState {
   /** Signed in and bound to this phone's data. */
@@ -54,8 +73,11 @@ export function useSyncState(): SyncState {
   );
 }
 
-const api = createSyncApi(apiUrl || "http://localhost");
-const voiceApi = createVoiceApi(apiUrl || "http://localhost");
+// EXPO_PUBLIC_BACKEND picks who answers: Supabase's database functions (default) or the
+// Python server. The engine, the voice queue and the screens are the same either way.
+const direct = backend === "supabase";
+const api = direct ? createSupabaseSyncApi(supabaseUrl, supabaseKey) : createSyncApi(apiUrl || "http://localhost");
+const voiceApi = direct ? createDirectVoiceApi(store, llmUrl) : createVoiceApi(apiUrl || "http://localhost");
 const engine = new SyncEngine(store, api, authPort);
 
 const DEBOUNCE_MS = 2_000;
@@ -161,7 +183,8 @@ const reportsApi = createReportsApi(apiUrl || "http://localhost");
  * show the phone's own report meanwhile; the two use the same rules and fixtures.
  */
 export async function serverReport(month: string): Promise<MonthlyReportOut | null> {
-  if (!state.signedIn || pendingCount(store) > 0) return null;
+  // Direct Supabase mode has no report endpoint; the phone's own report is the report.
+  if (direct || !state.signedIn || pendingCount(store) > 0) return null;
   const net = await NetInfo.fetch();
   if (!net.isConnected || net.isInternetReachable === false) return null;
   const token = await authPort.token();
@@ -210,7 +233,7 @@ export async function signOutKeep(): Promise<void> {
   update({ signedIn: false, last: null, message: null });
 }
 
-const accountApi = createAccountApi(apiUrl || "http://localhost");
+const accountApi = direct ? createSupabaseAccountApi(supabaseUrl, supabaseKey) : createAccountApi(apiUrl || "http://localhost");
 
 /**
  * Delete the account on the server, then everything on this phone. Returns a message when it

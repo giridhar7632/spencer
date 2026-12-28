@@ -3,9 +3,9 @@ name: backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "shared/openapi.json", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "shared/openapi.json", "mobile/supabase/**", ".github/workflows/backend.yml"]
   pull_request:
-    paths: ["backend/**", "shared/openapi.json", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "shared/openapi.json", "mobile/supabase/**", ".github/workflows/backend.yml"]
 
 permissions:
   contents: read
@@ -51,6 +51,8 @@ jobs:
         run: uv run lint-imports
       - name: API contract is committed (shared/openapi.json)
         run: uv run python scripts/export_openapi.py --check
+      - name: Supabase schema is committed (mobile/supabase/schema.sql)
+        run: uv run python scripts/export_supabase_sql.py --check
       - name: Dependency audit (known vulnerabilities in locked packages)
         run: |
           uv export --format requirements-txt --no-hashes --no-emit-project > "$RUNNER_TEMP/requirements.txt"
