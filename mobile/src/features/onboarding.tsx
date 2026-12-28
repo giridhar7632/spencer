@@ -550,7 +550,7 @@ function Finish({ draft }: { draft: Draft }) {
             <Txt variant="stat" color={CATEGORY_INK}>
               {s.value}
             </Txt>
-            <Txt variant="label" color={CATEGORY_INK}>
+            <Txt variant="label" color={CATEGORY_INK} numberOfLines={1} adjustsFontSizeToFit>
               {s.label}
             </Txt>
           </View>

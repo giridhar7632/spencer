@@ -52,6 +52,7 @@ export function Txt({
   const isHeading = variant === "display" || variant === "title" || variant === "heading";
   return (
     <Text
+      textBreakStrategy="simple"
       {...props}
       style={[
         type[variant],
@@ -138,7 +139,7 @@ export function Field({
       containerStyle={style}
       leftIcon={
         prefix ? (
-          <Text style={[styles.prefix, { color: colors.textMuted }]} accessibilityElementsHidden importantForAccessibility="no">
+          <Text textBreakStrategy="simple" style={[styles.prefix, { color: colors.textMuted }]} accessibilityElementsHidden importantForAccessibility="no">
             {prefix}
           </Text>
         ) : undefined

@@ -72,8 +72,8 @@ export default function FormInput({
     <View style={[styles.container, containerStyle]}>
       {label ? (
         <View style={styles.labelRow}>
-          <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
-          {required ? <Text style={styles.required}>*</Text> : null}
+          <Text textBreakStrategy="simple" style={[styles.label, { color: colors.text }]}>{label}</Text>
+          {required ? <Text textBreakStrategy="simple" style={styles.required}>*</Text> : null}
         </View>
       ) : null}
 
@@ -120,7 +120,7 @@ export default function FormInput({
       </View>
 
       {message ? (
-        <Text
+        <Text textBreakStrategy="simple"
           style={[styles.message, { color: error ? colors.danger : colors.textMuted }]}
           accessibilityLiveRegion={error ? "polite" : "none"}
         >

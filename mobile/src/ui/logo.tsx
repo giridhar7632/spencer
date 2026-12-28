@@ -37,7 +37,7 @@ export function Logo({ size = 40, stacked = false, wordColor }: { size?: number;
       accessibilityLabel="Spencer"
     >
       <LogoMark size={size} />
-      <Text style={[styles.word, { fontSize: stacked ? size * 0.36 : size * 0.7, color: wordColor ?? colors.heading }]}>spencer</Text>
+      <Text textBreakStrategy="simple" style={[styles.word, { fontSize: stacked ? size * 0.36 : size * 0.7, color: wordColor ?? colors.heading }]}>spencer</Text>
     </View>
   );
 }

@@ -130,7 +130,7 @@ export default function Button({
           {leftIcon}
           {children}
           {title ? (
-            <Text style={[styles.text, { color: look.fg, fontSize: s.fontSize }, textStyle]}>{title}</Text>
+            <Text textBreakStrategy="simple" style={[styles.text, { color: look.fg, fontSize: s.fontSize }, textStyle]}>{title}</Text>
           ) : null}
           {rightIcon}
         </>

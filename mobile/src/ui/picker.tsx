@@ -97,7 +97,7 @@ export function BottomSheet({
         >
           <View style={[styles.grabber, { backgroundColor: colors.border }]} />
           <View style={styles.sheetHeader}>
-            <Text style={[styles.sheetTitle, { color: colors.heading }]} accessibilityRole="header" numberOfLines={1}>
+            <Text textBreakStrategy="simple" style={[styles.sheetTitle, { color: colors.heading }]} accessibilityRole="header" numberOfLines={1}>
               {title}
             </Text>
             <Pressable
@@ -147,7 +147,7 @@ export function OptionList({
       {sections.map((section, s) => (
         <View key={section.title ?? s} style={styles.section}>
           {section.title ? (
-            <Text style={[styles.sectionTitle, { color: colors.textMuted }]} accessibilityRole="header">
+            <Text textBreakStrategy="simple" style={[styles.sectionTitle, { color: colors.textMuted }]} accessibilityRole="header">
               {section.title.toUpperCase()}
             </Text>
           ) : null}
@@ -171,11 +171,11 @@ export function OptionList({
                     ]}
                   >
                     <View style={styles.fill}>
-                      <Text style={[styles.optionLabel, { color: selected ? colors.onAccentSoft : colors.text }, selected && styles.optionStrong]} numberOfLines={1}>
+                      <Text textBreakStrategy="simple" style={[styles.optionLabel, { color: selected ? colors.onAccentSoft : colors.text }, selected && styles.optionStrong]} numberOfLines={1}>
                         {option.label}
                       </Text>
                       {option.hint ? (
-                        <Text style={[styles.optionHint, { color: colors.textMuted }]} numberOfLines={2}>
+                        <Text textBreakStrategy="simple" style={[styles.optionHint, { color: colors.textMuted }]} numberOfLines={2}>
                           {option.hint}
                         </Text>
                       ) : null}
@@ -227,7 +227,7 @@ export function CustomActionSheetPicker({ label, value, options, onValueChange, 
           onPress={open}
           style={({ pressed }) => [styles.trigger, { backgroundColor: pressed ? colors.surfaceMuted : colors.input, borderColor: colors.inputBorder }]}
         >
-          <Text style={[styles.optionText, styles.optionStrong, { color: colors.text }]} numberOfLines={1}>
+          <Text textBreakStrategy="simple" style={[styles.optionText, styles.optionStrong, { color: colors.text }]} numberOfLines={1}>
             {selectedLabel}
           </Text>
           <ChevronIcon direction="down" size={18} color={colors.textMuted} />
@@ -283,7 +283,7 @@ export function CalendarSheet({
       {(close) => (
         <View style={styles.calendar}>
           <View style={styles.monthRow}>
-            <Text style={[styles.monthTitle, { color: colors.text }]} accessibilityRole="header" accessibilityLiveRegion="polite">
+            <Text textBreakStrategy="simple" style={[styles.monthTitle, { color: colors.text }]} accessibilityRole="header" accessibilityLiveRegion="polite">
               {monthLabel(month)}
             </Text>
             <Pressable
@@ -309,7 +309,7 @@ export function CalendarSheet({
           </View>
           <View style={styles.week}>
             {WEEKDAYS.map((d) => (
-              <Text key={d} style={[styles.weekday, { color: colors.textMuted }]} importantForAccessibility="no" accessibilityElementsHidden>
+              <Text textBreakStrategy="simple" key={d} style={[styles.weekday, { color: colors.textMuted }]} importantForAccessibility="no" accessibilityElementsHidden>
                 {d}
               </Text>
             ))}
@@ -336,7 +336,7 @@ export function CalendarSheet({
                     style={styles.dayCell}
                   >
                     <View style={[styles.dayCircle, selected && { backgroundColor: colors.primary }, !selected && isToday && { backgroundColor: colors.accentSoft }]}>
-                      <Text
+                      <Text textBreakStrategy="simple"
                         style={[
                           styles.dayText,
                           { color: selected ? colors.onPrimary : isToday ? colors.onAccentSoft : colors.text },

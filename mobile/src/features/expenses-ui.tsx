@@ -301,13 +301,16 @@ function BalanceCard({ balances }: { balances: MethodBalance[] }) {
           {balances.map(({ method, label, account }, i) => {
             const owed = account.type === "CREDIT_CARD" && account.balancePaise < 0;
             const value = formatInr(owed ? -account.balancePaise : account.balancePaise);
-            // Shown only where it applies: withdraw into cash, pay a card that has something due.
+            // Shown only where it applies: withdraw into cash, add income to the bank behind UPI,
+            // pay a card that has something due.
             const action =
               method === "CASH"
-                ? { label: "Withdraw", params: { kind: "transfer", preset: "withdraw" } }
-                : method === "CARD" && owed
-                  ? { label: "Pay", params: { kind: "transfer", preset: "cardBill" } }
-                  : null;
+                ? { label: "Withdraw", a11y: "Withdraw cash", params: { kind: "transfer", preset: "withdraw" } }
+                : method === "UPI"
+                  ? { label: "Add funds", a11y: "Add funds (income)", params: { kind: "income" } }
+                  : method === "CARD" && owed
+                    ? { label: "Pay", a11y: "Pay card bill", params: { kind: "transfer", preset: "cardBill" } }
+                    : null;
             return (
               <View key={method} style={[styles.balance, i > 0 && [styles.balanceDivider, { borderLeftColor: colors.border }]]}>
                 <View accessible accessibilityLabel={`${label}, ${account.name}: ${value}${owed ? " due" : ""}`}>
@@ -321,12 +324,12 @@ function BalanceCard({ balances }: { balances: MethodBalance[] }) {
                 {action ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={method === "CASH" ? "Withdraw cash" : "Pay card bill"}
+                    accessibilityLabel={action.a11y}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     onPress={() => router.push({ pathname: "/add", params: action.params })}
                     style={({ pressed }) => [styles.tileAction, { backgroundColor: colors.accentSoft, opacity: pressed ? 0.7 : 1 }]}
                   >
-                    <Txt variant="caption" color={colors.onAccentSoft} style={styles.tileActionText}>
+                    <Txt variant="caption" color={colors.onAccentSoft} numberOfLines={1} style={styles.tileActionText}>
                       {action.label}
                     </Txt>
                   </Pressable>
