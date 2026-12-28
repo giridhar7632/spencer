@@ -261,7 +261,6 @@ async def test_last_used_method_and_duplicate_hint(ledger: Ledger) -> None:
         answer(t("EXPENSE", -5, "Lunch", "Food")),  # breaks amount > 0
         answer(t("EXPENSE", "12.345", "Lunch", "Food")),  # more than 2 decimals
         answer(t("LOAN", 5, "Lunch", "Food")),
-        json.dumps({"transactions": [t("EXPENSE", 1, "x", None)] * 11, "unparsed_fragments": []}),
     ],
 )
 async def test_unusable_model_output_is_a_502_problem(

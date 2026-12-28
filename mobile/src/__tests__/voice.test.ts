@@ -12,6 +12,7 @@ import { goTo, loadDraft, saveAccounts, saveCategories } from "@/features/onboar
 import {
   approveCards,
   cardProblem,
+  cardsTotal,
   draftCounts,
   openDrafts,
   processVoiceDrafts,
@@ -23,7 +24,7 @@ import {
   voiceDraft,
 } from "@/features/voice";
 import { type Database, Store } from "@/repositories";
-import { ApiError, type VoiceApi, type VoiceExtractIn, type VoiceExtractOut, type VoiceProposal } from "@/sync/api";
+import { ApiError, type Proposal, type VoiceApi, type VoiceExtractIn, type VoiceResult } from "@/sync/api";
 
 const NOW = new Date();
 const TODAY = localDate(NOW);
@@ -45,7 +46,7 @@ function onboarded() {
 const category = (store: Store, name: string) => store.categories().find((c) => c.name === name)!;
 const cardAt = (store: Store, id: string, i: number): VoiceCard => voiceDraft(store, id)!.cards[i]!;
 
-function proposal(p: Partial<VoiceProposal>): VoiceProposal {
+function proposal(p: Partial<Proposal>): Proposal {
   return {
     type: "EXPENSE",
     amount_paise: 45_000,
@@ -62,7 +63,7 @@ function proposal(p: Partial<VoiceProposal>): VoiceProposal {
 }
 
 /** A server that is unreachable until `online` is set, then answers with `answer`. */
-function fakeServer(answer: (body: VoiceExtractIn) => VoiceExtractOut) {
+function fakeServer(answer: (body: VoiceExtractIn) => VoiceResult) {
   const calls: VoiceExtractIn[] = [];
   const server = {
     online: false,
@@ -191,7 +192,7 @@ describe("the offline queue", () => {
 });
 
 describe("review cards", () => {
-  async function readyDraft(store: Store, proposals: VoiceProposal[]) {
+  async function readyDraft(store: Store, proposals: Proposal[]) {
     const api: VoiceApi = { extract: async () => ({ proposals, unparsed_fragments: ["maid"], quota_remaining: 1 }) };
     const id = queueVoiceDraft(store, "note", NOW);
     await processVoiceDrafts(store, deps(api));
@@ -245,6 +246,47 @@ describe("review cards", () => {
     const result = approveCards(store, id, TODAY);
     expect(result.saved).toEqual([]);
     expect(result.problems[card.key]).toBe("Pick today or an earlier day");
+  });
+
+  test("a series saves one entry per chosen day; an investment goes from the bank into investments", async () => {
+    const store = onboarded();
+    store.save("account", { name: "Mutual Funds", type: "INVESTMENT" });
+    const sip = store.save("category", { name: "Gold SIP", kind: "INVESTMENT" });
+    const dates = [addDays(TODAY, -4), addDays(TODAY, -3), addDays(TODAY, -2), addDays(TODAY, -1)];
+    const id = await readyDraft(store, [
+      proposal({
+        type: "INVESTMENT",
+        amount_paise: 60_000,
+        description: "Gold SIP",
+        category_id: sip.id,
+        payment_method: null,
+        occurred_on: dates[0]!,
+        dates,
+        skipped_dates: [dates[1]!],
+        repeat_label: "Every day",
+      }),
+    ]);
+    const card = cardAt(store, id, 0);
+    expect(cardsTotal([card])).toBe("₹1,800"); // 3 of the 4 days
+    const { saved, problems } = approveCards(store, id, TODAY);
+    expect(problems).toEqual({});
+    expect(saved.map((t) => [t.type, t.occurredOn, t.amountPaise, t.categoryId, t.source])).toEqual([
+      ["INVESTMENT", dates[0], 60_000, sip.id, "VOICE"],
+      ["INVESTMENT", dates[2], 60_000, sip.id, "VOICE"],
+      ["INVESTMENT", dates[3], 60_000, sip.id, "VOICE"],
+    ]);
+    const into = store.accounts().find((a) => a.type === "INVESTMENT")!;
+    expect(saved.every((t) => t.toAccountId === into.id && t.fromAccountId === store.paymentDefaults().UPI)).toBe(true);
+    expect(voiceDraft(store, id)!.status).toBe("done");
+  });
+
+  test("an investment with no investments account stays on the card with the reason", async () => {
+    const store = onboarded();
+    for (const a of store.accounts().filter((x) => x.type === "INVESTMENT")) store.remove("account", a.id);
+    const id = await readyDraft(store, [proposal({ type: "INVESTMENT", description: "Gold SIP", payment_method: null })]);
+    const result = approveCards(store, id, TODAY);
+    expect(result.saved).toEqual([]);
+    expect(Object.values(result.problems)[0]).toMatch(/investments account/);
   });
 
   test("removing the last card closes the draft", async () => {

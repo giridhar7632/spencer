@@ -14,6 +14,9 @@ import { uuid7 } from "@/domain/ids";
 import {
   type CategoryRef,
   defaultMethod,
+  expandRepeat,
+  type Repeat,
+  repeatLabel,
   type EnrichContext,
   enrich,
   parseExtraction,
@@ -50,6 +53,7 @@ const txn = (kw: Partial<ProposedTxn> = {}): ProposedTxn => ({
   payment_method: null,
   occurred_on: TODAY,
   confidence: 0.9,
+  repeat: null,
   ...kw,
 });
 
@@ -93,9 +97,11 @@ describe("post-validation (same cases as the server)", () => {
     expect(q.flags).toContain("needs_category");
   });
 
-  test("a date outside the last 60 days becomes today", () => {
+  test("past dates up to a year back are kept (older than 2 months are marked); others become today", () => {
     expect(one(txn({ occurred_on: addDays(TODAY, -60) })).flags).toEqual(["method_inferred"]);
-    for (const day of [addDays(TODAY, -61), addDays(TODAY, 1)]) {
+    const november = one(txn({ occurred_on: addDays(TODAY, -100) }));
+    expect([november.occurred_on, november.flags]).toEqual([addDays(TODAY, -100), ["old_date", "method_inferred"]]);
+    for (const day of [addDays(TODAY, -367), addDays(TODAY, 1)]) {
       const p = one(txn({ occurred_on: day }));
       expect(p.occurred_on).toBe(TODAY);
       expect(p.flags).toContain("date_adjusted");
@@ -116,6 +122,12 @@ describe("post-validation (same cases as the server)", () => {
   test("income lands in the UPI account without a category", () => {
     const p = one(txn({ type: "INCOME", description: "Salary", category: "Food", payment_method: "CASH" }));
     expect([p.category_id, p.payment_method, p.account_id, p.flags]).toEqual([null, null, BANK, []]);
+  });
+
+  test("a backdated entry is checked for duplicates around its own date", () => {
+    const old = recentTxn({ id: "old", occurredOn: addDays(TODAY, -90) });
+    expect(one(txn({ occurred_on: addDays(TODAY, -91) }), ctx({ recent: [old] })).duplicate_of).toBe("old");
+    expect(one(txn({ occurred_on: addDays(TODAY, -95) }), ctx({ recent: [old] })).duplicate_of).toBeNull();
   });
 
   test("duplicate hint needs the same type and amount, similar text and the last two days", () => {
@@ -160,6 +172,85 @@ describe("post-validation (same cases as the server)", () => {
   });
 });
 
+test("a long note keeps 50 cards and says how many were left", () => {
+  const many = { transactions: Array.from({ length: 53 }, (_, i) => txn({ description: `Item ${i}` })), unparsed_fragments: [] };
+  const out = enrich(many, ctx());
+  expect(out.proposals).toHaveLength(50);
+  expect(out.unparsed).toEqual(["3 more entries in this note. Add them in another note."]);
+});
+
+describe("series (one card for many days)", () => {
+  const rep = (kw: Partial<Repeat> = {}): Repeat => ({
+    frequency: "DAILY",
+    from: "2026-12-01",
+    to: "2026-12-25",
+    weekdays: null,
+    day_of_month: null,
+    except_dates: ["2026-12-20", "2026-12-21"],
+    ...kw,
+  });
+  const XMAS = "2026-12-28";
+
+  test("every day except two: 23 dates, oldest first", () => {
+    const dates = expandRepeat(rep(), XMAS);
+    expect([dates.length, dates[0], dates.at(-1)]).toEqual([23, "2026-12-01", "2026-12-25"]);
+    expect(dates).not.toContain("2026-12-20");
+    expect(repeatLabel(rep())).toBe("Every day · 1 Dec to 25 Dec, except 20 Dec, 21 Dec");
+  });
+
+  test("weekly and monthly, with short months using their last day", () => {
+    const mondays = expandRepeat(rep({ frequency: "WEEKLY", weekdays: [1], except_dates: [] }), XMAS);
+    expect(mondays).toEqual(["2026-12-07", "2026-12-14", "2026-12-21"]);
+    const on31 = expandRepeat(rep({ frequency: "MONTHLY", from: "2026-01-31", to: "2026-04-30", day_of_month: 31, except_dates: [] }), XMAS);
+    expect(on31).toEqual(["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30"]);
+    expect(repeatLabel(rep({ frequency: "MONTHLY", day_of_month: 5, except_dates: [] }))).toBe("On the 5th · 1 Dec to 25 Dec");
+  });
+
+  test("never in the future and never more than a year back", () => {
+    expect(expandRepeat(rep({ to: "2027-01-10", except_dates: [] }), XMAS).at(-1)).toBe(XMAS);
+    expect(expandRepeat(rep({ from: "2027-01-01", to: "2027-01-10" }), XMAS)).toEqual([]);
+    expect(expandRepeat(rep({ from: "2020-01-01", except_dates: [] }), XMAS)[0]).toBe(addDays(XMAS, -366));
+  });
+
+  test("a gold SIP series becomes one investment card; days already recorded are left out", () => {
+    const gold: CategoryRef = { id: "inv", name: "Investment" };
+    const done = recentTxn({ id: "x", type: "INVESTMENT", amountPaise: 60_000, description: "Gold SIP", occurredOn: "2026-12-10" });
+    const { proposals } = enrich(
+      { transactions: [txn({ type: "INVESTMENT", amount: "600", description: "Gold SIP", category: null, repeat: rep() })], unparsed_fragments: [] },
+      ctx({ today: XMAS, investmentCategories: [gold], recent: [done] }),
+    );
+    const [p] = proposals;
+    expect([p!.type, p!.amount_paise, p!.category_id, p!.payment_method, p!.dates!.length, p!.occurred_on]).toEqual([
+      "INVESTMENT",
+      60_000,
+      "inv",
+      null,
+      23,
+      "2026-12-01",
+    ]);
+    expect(p!.skipped_dates).toEqual(["2026-12-10"]);
+    expect(p!.flags).toEqual(["possible_duplicate"]);
+    expect(p!.repeat_label).toBe("Every day · 1 Dec to 25 Dec, except 20 Dec, 21 Dec");
+  });
+
+  test("a range with no past days left is named, not dropped", () => {
+    const out = enrich(
+      { transactions: [txn({ description: "Rent", repeat: rep({ from: "2027-02-01", to: "2027-03-01" }) })], unparsed_fragments: [] },
+      ctx({ today: XMAS }),
+    );
+    expect(out).toEqual({ proposals: [], unparsed: ["Rent: no past dates left in that range"] });
+  });
+
+  test("the repeat must match the schema", () => {
+    const base = { type: "EXPENSE", amount: 600, description: "Gold", category: null, payment_method: null, occurred_on: TODAY, confidence: 1 };
+    expect(parseExtraction({ transactions: [{ ...base, repeat: rep() }], unparsed_fragments: [] })!.transactions[0]!.repeat).toEqual(rep());
+    expect(parseExtraction({ transactions: [base], unparsed_fragments: [] })!.transactions[0]!.repeat).toBeNull();
+    for (const bad of [{ ...rep(), frequency: "YEARLY" }, { ...rep(), from: "2026-13-01" }, { ...rep(), weekdays: [7] }, { ...rep(), day_of_month: 0 }]) {
+      expect(parseExtraction({ transactions: [{ ...base, repeat: bad }], unparsed_fragments: [] })).toBeNull();
+    }
+  });
+});
+
 describe("the model's answer must match the schema", () => {
   const answer = (...t: Record<string, unknown>[]) => ({ transactions: t, unparsed_fragments: [] });
   const t = (kw: Record<string, unknown> = {}) => ({
@@ -173,6 +264,15 @@ describe("the model's answer must match the schema", () => {
     ...kw,
   });
 
+  test("a month read out in one note (44 entries, like a real answer) parses", () => {
+    const entries = Array.from({ length: 44 }, (_, i) =>
+      t({ amount: [200, 29000, 7, 1630][i % 4], category: i % 11 ? "Food" : null, payment_method: i % 7 ? null : "CASH", confidence: 1 }),
+    );
+    const parsed = parseExtraction({ transactions: entries, unparsed_fragments: ["Daily except 20 and 21st, 600 gold sip"] });
+    expect(parsed!.transactions).toHaveLength(44);
+    expect(enrich(parsed!, ctx()).proposals).toHaveLength(44);
+  });
+
   test("valid answers parse, numbers and numeric strings alike", () => {
     expect(parseExtraction(answer(t(), t({ amount: "2500.00" })))!.transactions.map((x) => x.amount)).toEqual(["450", "2500.00"]);
   });
@@ -182,7 +282,6 @@ describe("the model's answer must match the schema", () => {
     ["negative", answer(t({ amount: -5 }))],
     ["three decimals", answer(t({ amount: "12.345" }))],
     ["unknown type", answer(t({ type: "LOAN" }))],
-    ["eleven entries", answer(...Array.from({ length: 11 }, () => t()))],
     ["bad date", answer(t({ occurred_on: "2027-02-30" }))],
     ["long description", answer(t({ description: "x".repeat(81) }))],
     ["confidence above 1", answer(t({ confidence: 1.2 }))],

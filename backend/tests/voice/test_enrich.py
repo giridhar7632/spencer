@@ -137,3 +137,16 @@ def test_refund_finds_the_expense_it_returns() -> None:
 
 def test_blank_description_falls_back_to_the_category() -> None:
     assert one(txn(description="  ")).description == "Food"
+
+
+def test_a_long_note_keeps_fifty_cards_and_says_how_many_were_left() -> None:
+    many = VoiceExtraction(
+        transactions=[txn(description=f"Item {i}") for i in range(53)], unparsed_fragments=[]
+    )
+    proposals, unparsed = enrich(many, ctx())
+    assert len(proposals) == 50
+    assert unparsed == ["3 more entries in this note. Add them in another note."]
+    assert (
+        len(enrich(VoiceExtraction(transactions=[txn()] * 44, unparsed_fragments=[]), ctx())[0])
+        == 44
+    )

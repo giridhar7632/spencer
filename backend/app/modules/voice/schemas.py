@@ -24,7 +24,8 @@ class ProposedTxn(BaseModel):
 
 
 class VoiceExtraction(BaseModel):
-    transactions: list[ProposedTxn] = Field(max_length=10)
+    # No length limit here: a long note is cut to enrich.MAX_PROPOSALS with a note, not refused.
+    transactions: list[ProposedTxn]
     unparsed_fragments: list[str]  # sounded financial but could not be extracted
 
 

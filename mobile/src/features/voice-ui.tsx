@@ -11,18 +11,20 @@ import type {
   ExpoSpeechRecognitionNativeEvents,
 } from "expo-speech-recognition/build/ExpoSpeechRecognitionModule.types";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { cubicBezier, useReducedMotion } from "react-native-reanimated";
 import { store } from "@/db/client";
 import { useLive } from "@/db/live";
 import { dayLabel, localDate } from "@/domain/dates";
 import type { PaymentMethod } from "@/domain/inference";
 import { formatInr, parseAmountInput } from "@/domain/money";
+import { shortDay } from "@/domain/voice-enrich";
 import { categoryOptions } from "@/features/expenses";
 import { DateField, SelectBox } from "@/features/expenses-ui";
 import { ErrorText, Label, SheetFrame, TypeTile } from "@/features/sheet-ui";
 import {
   approveCards,
+  cardDays,
   cardProblem,
   cardsTotal,
   discardDraft,
@@ -34,7 +36,7 @@ import {
   voiceDraft,
 } from "@/features/voice";
 import { readVoiceNotes, useSyncState } from "@/sync/runtime";
-import { Button, FormInput, IconBadge, IconButton, Picker, Segmented, showToast, Txt } from "@/ui/components";
+import { Button, FilterChip, FormInput, IconBadge, IconButton, Picker, Segmented, showToast, Txt } from "@/ui/components";
 import { BinIcon, EditIcon, MicIcon } from "@/ui/icons";
 import { iconSize, radius, space, useTheme } from "@/ui/theme";
 
@@ -145,7 +147,7 @@ function Capture({ onClose, onSaved }: { onClose: () => void; onSaved: (id: stri
   useEffect(() => {
     if (available) void speech!.requestPermissionsAsync().then(afterPermission);
     return () => speech?.abort();
-    // Start once, when the screen opens from the long press.
+    // Start once, when the screen opens from the mic button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -241,6 +243,100 @@ function Listening() {
   );
 }
 
+
+// ---- while the note is read -------------------------------------------------------------------
+
+const AMOUNT = /(?:₹\s?)?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|lakhs?|rupees|rs)\b)?(?![\w.])/gi;
+const STEPS = ["Finding the amounts", "Matching your categories", "Checking the dates"];
+const STEP_MS = 1400;
+const SLOW_MS = 8000;
+
+/** The note with each amount marked, so it's clear what Spencer is looking for. */
+function MarkedNote({ transcript }: { transcript: string }) {
+  const { colors } = useTheme();
+  const parts: { text: string; amount: boolean }[] = [];
+  let last = 0;
+  for (const m of transcript.matchAll(AMOUNT)) {
+    if (m.index > last) parts.push({ text: transcript.slice(last, m.index), amount: false });
+    parts.push({ text: m[0], amount: true });
+    last = m.index + m[0].length;
+  }
+  if (last < transcript.length) parts.push({ text: transcript.slice(last), amount: false });
+  return (
+    <Txt muted numberOfLines={3} ellipsizeMode="tail" style={[styles.center, styles.quote]}>
+      “
+      {parts.map((p, i) =>
+        p.amount ? (
+          <Txt key={i} variant="bodyStrong" color={colors.onAccentSoft} style={{ backgroundColor: colors.accentSoft }}>
+            {p.text}
+          </Txt>
+        ) : (
+          p.text
+        ),
+      )}
+      ”
+    </Txt>
+  );
+}
+
+/**
+ * Instead of a spinner: the note with its amounts marked, one placeholder card per amount
+ * fading in, and a line that moves through the steps. After a while it says the note will be
+ * ready on Home, because the read carries on if you close this screen.
+ */
+function ReadingNote({ transcript }: { transcript: string }) {
+  const { colors } = useTheme();
+  const reduced = useReducedMotion();
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Date.now() - started), 350);
+    return () => clearInterval(timer);
+  }, []);
+  const found = Math.min(4, Math.max(1, [...transcript.matchAll(AMOUNT)].length));
+  const slow = elapsed >= SLOW_MS;
+  const step = STEPS[Math.min(STEPS.length - 1, Math.floor(elapsed / STEP_MS))]!;
+  return (
+    <View style={styles.reading}>
+      <Txt variant="heading" style={styles.center} accessibilityLiveRegion="polite">
+        {slow ? "Still reading" : "Reading your note"}
+      </Txt>
+      <MarkedNote transcript={transcript} />
+      <View style={styles.skeletons} accessible accessibilityLabel={`Reading your note. ${slow ? "Taking longer than usual." : step}`}>
+        {Array.from({ length: found }, (_, i) => (
+          <Animated.View
+            key={i}
+            style={[
+              styles.skeleton,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+              reduced
+                ? { opacity: 0.7 }
+                : {
+                    animationName: { from: { opacity: 0.35, transform: [{ translateY: 4 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } },
+                    animationDuration: "900ms",
+                    animationDelay: `${i * 180}ms`,
+                    animationDirection: "alternate",
+                    animationIterationCount: "infinite",
+                    animationTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
+                  },
+            ]}
+          >
+            <View style={[styles.skeletonDot, { backgroundColor: colors.surfaceMuted }]} />
+            <View style={styles.fill}>
+              <View style={[styles.skeletonBar, { width: "55%", backgroundColor: colors.surfaceMuted }]} />
+              <View style={[styles.skeletonBar, styles.skeletonThin, { width: "35%", backgroundColor: colors.surfaceMuted }]} />
+            </View>
+            <View style={[styles.skeletonBar, { width: 56, backgroundColor: colors.surfaceMuted }]} />
+          </Animated.View>
+        ))}
+      </View>
+      <Txt variant="caption" muted style={styles.center}>
+        {slow ? "Taking longer than usual. You can close this; the cards will be waiting on Home." : step}
+      </Txt>
+    </View>
+  );
+}
+
 // ---- a saved note -----------------------------------------------------------------------------
 
 function DraftView({ id, onClose }: { id: string; onClose: () => void }) {
@@ -263,17 +359,26 @@ function DraftView({ id, onClose }: { id: string; onClose: () => void }) {
 
   if (draft.status === "queued" || draft.status === "extracting") {
     const waiting = draft.status === "queued" && draft.error;
+    if (signedIn && !waiting) {
+      return (
+        <SheetFrame title="Your note" onClose={onClose}>
+          <ReadingNote transcript={draft.transcript} />
+          <View style={styles.footer}>
+            <Button title="Add by hand instead" variant="secondary" onPress={byHand} />
+          </View>
+        </SheetFrame>
+      );
+    }
     return (
       <SheetFrame title="Your note" onClose={onClose}>
         <View style={styles.listen}>
-          {waiting || !signedIn ? null : <ActivityIndicator size="large" color={colors.primary} />}
           <Txt variant="heading" accessibilityLiveRegion="polite" style={styles.center}>
-            {!signedIn ? "Saved on this phone" : waiting ? "Saved" : "Reading your note…"}
+            {!signedIn ? "Saved on this phone" : "Saved"}
           </Txt>
           <Txt muted style={styles.center}>
             {!signedIn
               ? "Sign in under Backup & sync and Spencer will read it. Voice notes are read on Spencer's server."
-              : (draft.error ?? "This takes a few seconds.")}
+              : (draft.error ?? "It will be read shortly.")}
           </Txt>
           <Txt muted numberOfLines={3} ellipsizeMode="tail" style={[styles.center, styles.quote]}>
             “{draft.transcript}”
@@ -348,10 +453,18 @@ function DraftView({ id, onClose }: { id: string; onClose: () => void }) {
 
 // ---- a card ---------------------------------------------------------------------------------
 
-function cardNotes(card: VoiceCard): string[] {
+function cardNotes(card: VoiceCard, today: string): string[] {
   const notes: string[] = [];
-  if (card.flags.includes("possible_duplicate")) notes.push("You added one like this in the last 2 days.");
-  if (card.flags.includes("date_adjusted")) notes.push("The date was unclear, so it's set to today.");
+  if (card.flags.includes("possible_duplicate")) {
+    const skipped = card.dates ? card.skipDates.filter((d) => card.dates!.includes(d)).length : 0;
+    notes.push(
+      card.dates
+        ? `${skipped} ${skipped === 1 ? "day already has" : "days already have"} this entry, so ${skipped === 1 ? "it's" : "they're"} left out.`
+        : "You added one like this within 2 days of this date.",
+    );
+  }
+  if (card.flags.includes("date_adjusted")) notes.push("The date was unclear or more than a year ago, so it's set to today.");
+  if (card.flags.includes("old_date") && !card.dates) notes.push(`From ${dayLabel(card.occurredOn, today)}, more than 2 months ago.`);
   if (card.confidence < 0.6) notes.push("Not sure about this one. Check it.");
   return notes;
 }
@@ -360,13 +473,28 @@ function CardView({ draftId, card, today, problem }: { draftId: string; card: Vo
   const { colors } = useTheme();
   const [editing, setEditing] = useState(false);
   const category = card.categoryId ? store.categories({ includeInactive: true }).find((c) => c.id === card.categoryId) : undefined;
+  const [showDays, setShowDays] = useState(false);
   const blocker = problem ?? cardProblem(card);
   const amount = parseAmountInput(card.amount);
+  const days = cardDays(card);
+  const typeName =
+    card.type === "EXPENSE"
+      ? (category?.name ?? "No category")
+      : card.type === "INVESTMENT"
+        ? `Invested${category ? ` · ${category.name}` : ""}`
+        : card.type === "INCOME"
+          ? "Income"
+          : "Refund";
   const meta = [
-    card.type === "EXPENSE" ? (category?.name ?? "No category") : card.type === "INCOME" ? "Income" : "Refund",
+    typeName,
     card.paymentMethod && card.type === "EXPENSE" ? METHOD_NAME[card.paymentMethod] : null,
-    dayLabel(card.occurredOn, today),
+    card.dates ? `${days.length} ${days.length === 1 ? "day" : "days"}` : dayLabel(card.occurredOn, today),
   ].filter(Boolean);
+  const toggleDay = (day: string) =>
+    updateCard(store, draftId, {
+      ...card,
+      skipDates: card.skipDates.includes(day) ? card.skipDates.filter((d) => d !== day) : [...card.skipDates, day],
+    });
 
   if (editing) {
     const done = (next: VoiceCard) => {
@@ -393,17 +521,46 @@ function CardView({ draftId, card, today, problem }: { draftId: string; card: Vo
             {meta.join(" · ")}
           </Txt>
         </View>
-        <Txt variant="bodyStrong" numeric>
-          {amount === null ? "—" : formatInr(amount)}
-        </Txt>
+        <View style={styles.cardAmount}>
+          <Txt variant="bodyStrong" numeric>
+            {amount === null ? "—" : formatInr(card.dates ? amount * days.length : amount)}
+          </Txt>
+          {card.dates && amount !== null ? (
+            <Txt variant="caption" muted numeric>
+              {formatInr(amount)} × {days.length}
+            </Txt>
+          ) : null}
+        </View>
       </Pressable>
+      {card.repeatLabel ? (
+        <Txt variant="caption" muted>
+          {card.repeatLabel}
+        </Txt>
+      ) : null}
       {blocker ? <ErrorText text={blocker} /> : null}
-      {cardNotes(card).map((n) => (
+      {cardNotes(card, today).map((n) => (
         <Txt key={n} variant="caption" muted>
           {n}
         </Txt>
       ))}
+      {card.dates && showDays ? (
+        <View style={styles.dayChips} accessibilityLabel="Days. Tap a day to leave it out or add it back.">
+          {card.dates.map((d) => (
+            <FilterChip key={d} label={shortDay(d)} selected={!card.skipDates.includes(d)} onPress={() => toggleDay(d)} />
+          ))}
+        </View>
+      ) : null}
       <View style={styles.cardActions}>
+        {card.dates ? (
+          <Button
+            title={showDays ? "Hide days" : "Choose days"}
+            variant="text"
+            size="sm"
+            fullWidth={false}
+            onPress={() => setShowDays((v) => !v)}
+          />
+        ) : null}
+        <View style={styles.fill} />
         <IconButton label={`Edit ${card.description}`} onPress={() => setEditing(true)} icon={<EditIcon size={iconSize.sm} color={colors.text} />} />
         <IconButton
           label={`Remove ${card.description}`}
@@ -472,10 +629,21 @@ function CardEditor({ card, today, onDone, onCancel }: { card: VoiceCard; today:
           </View>
         </>
       ) : null}
-      <View style={styles.block}>
-        <Label text="Date" />
-        <DateField value={next.occurredOn} today={today} onChange={(occurredOn) => set({ occurredOn })} />
-      </View>
+      {next.type === "INVESTMENT" ? (
+        <Txt variant="caption" muted>
+          From your bank account (UPI) into your investments account.
+        </Txt>
+      ) : null}
+      {next.dates ? (
+        <Txt variant="caption" muted>
+          {next.repeatLabel ?? "A series of days"}. Choose the days on the card.
+        </Txt>
+      ) : (
+        <View style={styles.block}>
+          <Label text="Date" />
+          <DateField value={next.occurredOn} today={today} onChange={(occurredOn) => set({ occurredOn })} />
+        </View>
+      )}
       <View style={styles.editorActions}>
         <Button title="Cancel" variant="text" fullWidth={false} onPress={onCancel} />
         <Button title="Done" fullWidth={false} disabled={Boolean(amountError)} onPress={() => onDone(next)} />
@@ -492,12 +660,20 @@ const styles = StyleSheet.create({
   listen: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl, gap: space.lg },
   liveText: { minHeight: 48 },
   quote: { fontStyle: "italic", alignSelf: "stretch" },
+  reading: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, gap: space.lg },
+  skeletons: { gap: space.sm },
+  skeleton: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, minHeight: 64 },
+  skeletonDot: { width: 36, height: 36, borderRadius: 12 },
+  skeletonBar: { height: 12, borderRadius: 6 },
+  skeletonThin: { height: 9, marginTop: 6 },
   micBox: { width: 160, height: 160, alignItems: "center", justifyContent: "center" },
   ring: { position: "absolute", width: 160, height: 160, borderRadius: 80 },
   mic: { width: 96, height: 96, borderRadius: 48, alignItems: "center", justifyContent: "center" },
   card: { borderWidth: 1, borderRadius: radius.lg, padding: space.md, gap: space.xs },
   cardMain: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 48 },
-  cardActions: { flexDirection: "row", justifyContent: "flex-end", gap: space.xs },
+  cardActions: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  cardAmount: { alignItems: "flex-end" },
+  dayChips: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, paddingTop: space.xs },
   editor: { padding: space.lg, gap: space.md },
   editorActions: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm },
   note: { borderRadius: radius.lg, padding: space.md, gap: space.xs },

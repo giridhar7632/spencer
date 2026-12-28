@@ -26,12 +26,12 @@ export function enrichContext(store: Store, today: string): EnrichContext {
       and(
         isNull(t.deletedAt),
         ne(t.status, "SKIPPED"),
-        inArray(t.type, ["EXPENSE", "INCOME", "REFUND"]),
+        inArray(t.type, ["EXPENSE", "INCOME", "REFUND", "INVESTMENT"]),
         gte(t.occurredOn, addDays(today, -DATE_WINDOW_DAYS)),
       ),
     )
     .orderBy(desc(t.occurredOn), desc(t.createdAt))
-    .limit(500)
+    .limit(5000) // a year of entries, for duplicate checks when filling in old months
     .all();
   const last = store.db
     .select({ method: t.paymentMethod })
@@ -45,6 +45,10 @@ export function enrichContext(store: Store, today: string): EnrichContext {
     categories: store
       .categories()
       .filter((c) => c.kind === "EXPENSE" && c.isActive)
+      .map((c) => ({ id: c.id, name: c.name })),
+    investmentCategories: store
+      .categories()
+      .filter((c) => c.kind === "INVESTMENT" && c.isActive)
       .map((c) => ({ id: c.id, name: c.name })),
     defaults: store.paymentDefaults(),
     lastMethod: last?.method ?? null,
@@ -70,7 +74,11 @@ export function createDirectVoiceApi(store: Store, llmUrl: string, fetchImpl: ty
         response = await fetchImpl(llmUrl, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ transcript: body.transcript, today: body.today, categories: ctx.categories.map((c) => c.name) }),
+          body: JSON.stringify({
+            transcript: body.transcript,
+            today: body.today,
+            categories: [...ctx.categories, ...(ctx.investmentCategories ?? [])].map((c) => c.name),
+          }),
           signal: controller.signal,
         });
       } catch (error) {

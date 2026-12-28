@@ -17,6 +17,7 @@ from app.modules.voice.schemas import ProposalFlag, ProposedTxn, VoiceExtraction
 MAX_AMOUNT = Decimal("1000000")  # ₹10,00,000
 DATE_WINDOW_DAYS = 60
 DUPLICATE_WINDOW_DAYS = 2
+MAX_PROPOSALS = 50  # cards one note can produce; the rest are named as left out
 METHODS = ("UPI", "CARD", "CASH")
 
 
@@ -161,10 +162,16 @@ def enrich(extraction: VoiceExtraction, ctx: Context) -> tuple[list[VoiceProposa
     """Proposals the phone can show, plus the fragments it should mention but can't propose."""
     proposals: list[VoiceProposal] = []
     unparsed = [f.strip() for f in extraction.unparsed_fragments if f.strip()]
-    for txn in extraction.transactions:
+    kept = extraction.transactions[:MAX_PROPOSALS]
+    left = len(extraction.transactions) - len(kept)
+    for txn in kept:
         paise = to_paise(txn.amount)
         if paise is None:
             unparsed.append(f"{txn.description.strip() or txn.type.title()} ₹{txn.amount}")
             continue
         proposals.append(_proposal(txn, paise, ctx))
-    return proposals, unparsed[:10]
+    notes = unparsed[:10]
+    if left > 0:
+        noun = "entry" if left == 1 else "entries"
+        notes.append(f"{left} more {noun} in this note. Add them in another note.")
+    return proposals, notes

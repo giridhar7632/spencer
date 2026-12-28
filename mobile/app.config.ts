@@ -36,7 +36,7 @@ const config: ExpoConfig = {
     [
       "expo-speech-recognition",
       {
-        microphonePermission: "Spencer listens while you hold the Add button, to note expenses by voice.",
+        microphonePermission: "Spencer listens after you tap the mic, to note expenses by voice.",
         speechRecognitionPermission: "Spencer turns what you say into text on your phone, to note expenses by voice.",
       },
     ],

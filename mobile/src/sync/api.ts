@@ -16,6 +16,28 @@ export type VoiceExtractIn = components["schemas"]["VoiceExtractIn"];
 export type VoiceExtractOut = components["schemas"]["VoiceExtractOut"];
 export type VoiceProposal = components["schemas"]["VoiceProposal"];
 
+/** A flag on a proposal. "old_date": a past date more than 2 months back (shown, not moved). */
+export type VoiceFlagName = NonNullable<VoiceProposal["flags"]>[number] | "old_date";
+
+/**
+ * A proposal as the review cards use it. The server's VoiceProposal fits as is; direct mode adds
+ * investments and series ("every day from 1 to 25 Dec"): `dates` lists every day the entry is
+ * for, and `skipped_dates` the days that already have a matching entry.
+ */
+export type Proposal = Omit<VoiceProposal, "type" | "flags"> & {
+  type: VoiceProposal["type"] | "INVESTMENT";
+  flags?: VoiceFlagName[];
+  dates?: string[] | null;
+  skipped_dates?: string[] | null;
+  repeat_label?: string | null;
+};
+
+export interface VoiceResult {
+  proposals: Proposal[];
+  unparsed_fragments: string[];
+  quota_remaining: number;
+}
+
 export type ApiErrorKind =
   | "auth" // 401: the access token was refused
   | "rate" // 429: slow down (honour retryAfterMs)
@@ -110,7 +132,7 @@ export function createSyncApi(baseUrl: string, fetchImpl: typeof fetch = (...arg
 }
 
 export interface VoiceApi {
-  extract(token: string, body: VoiceExtractIn): Promise<VoiceExtractOut>;
+  extract(token: string, body: VoiceExtractIn): Promise<VoiceResult>;
 }
 
 /** POST /voice/extract. Errors carry the problem `code` so the queue can tell quota from outage. */

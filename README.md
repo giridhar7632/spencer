@@ -40,7 +40,7 @@ stored on your phone. Sign in later to back up and sync.
   <tr>
     <td width="50%" valign="top">
       <h3>Voice</h3>
-      Hold Add and say "450 on lunch and 200 on auto". Each amount becomes a card you can edit
+      Tap the mic and say "450 on lunch and 200 on auto". Each amount becomes a card you can edit
       before saving.
     </td>
     <td width="50%" valign="top">

@@ -16,10 +16,10 @@ import { amountInputText, formatInr, parseAmountInput } from "@/domain/money";
 import { newEntryDraft, saveEntry } from "@/features/entries";
 import { lastPaymentMethod, saveExpense } from "@/features/expenses";
 import type { Store } from "@/repositories";
-import { ApiError, type VoiceApi, type VoiceProposal } from "@/sync/api";
+import { ApiError, type Proposal, type VoiceApi, type VoiceFlagName } from "@/sync/api";
 
-export type VoiceFlag = NonNullable<VoiceProposal["flags"]>[number];
-export type CardType = VoiceProposal["type"];
+export type VoiceFlag = VoiceFlagName;
+export type CardType = Proposal["type"];
 
 /** One proposal as the review screen edits it. */
 export interface VoiceCard {
@@ -38,6 +38,17 @@ export interface VoiceCard {
   duplicateOf: string | null;
   flags: VoiceFlag[];
   confidence: number;
+  /** A series: every day this card is for (occurredOn is the first). null = one entry. */
+  dates: string[] | null;
+  /** Days of a series left out: already recorded, or untapped by you. */
+  skipDates: string[];
+  /** "Every day · 1 Dec to 25 Dec, except 20 Dec" */
+  repeatLabel: string | null;
+}
+
+/** Days of a series that will be saved. */
+export function cardDays(card: VoiceCard): string[] {
+  return card.dates ? card.dates.filter((d) => !card.skipDates.includes(d)) : [card.occurredOn];
 }
 
 export interface DraftContent {
@@ -64,6 +75,8 @@ export function queueVoiceDraft(store: Store, transcript: string, now: Date = ne
 
 function parse(row: VoiceDraft): DraftView {
   const content: DraftContent = row.proposals ? JSON.parse(row.proposals) : { cards: [], unparsed: [] };
+  // Drafts saved before series existed have no series fields.
+  content.cards = content.cards.map((c) => ({ ...c, dates: c.dates ?? null, skipDates: c.skipDates ?? [], repeatLabel: c.repeatLabel ?? null }));
   const { proposals: _, ...rest } = row;
   return { ...rest, ...content };
 }
@@ -186,20 +199,24 @@ function classify(error: unknown): { status: "queued" | "failed"; message: strin
 // ---- proposals -> cards ----------------------------------------------------------------------
 
 /** Server ids are trusted only if this phone has the same record; otherwise the card asks. */
-export function cardsFrom(store: Store, proposals: readonly VoiceProposal[], seed: string): VoiceCard[] {
+export function cardsFrom(store: Store, proposals: readonly Proposal[], seed: string): VoiceCard[] {
   const categories = store.categories().filter((c) => c.kind === "EXPENSE");
+  const investmentCategories = store.categories().filter((c) => c.kind === "INVESTMENT");
   const accounts = store.accounts().filter((a) => !a.isArchived);
   const defaults = store.paymentDefaults();
   return proposals.map((p, i) => {
     const flags = new Set<VoiceFlag>(p.flags ?? []);
+    const pool = p.type === "INVESTMENT" ? investmentCategories : categories;
     const category =
-      categories.find((c) => c.id === p.category_id) ??
-      (p.category_name ? categories.find((c) => c.name.toLowerCase() === p.category_name!.toLowerCase()) : undefined);
+      pool.find((c) => c.id === p.category_id) ??
+      (p.category_name ? pool.find((c) => c.name.toLowerCase() === p.category_name!.toLowerCase()) : undefined) ??
+      (p.type === "INVESTMENT" ? investmentCategories[0] : undefined);
     if (p.type === "EXPENSE" && !category) flags.add("needs_category");
+    if (p.type === "INVESTMENT") flags.delete("needs_category");
     const method = p.payment_method && PAYMENT_METHODS.includes(p.payment_method) ? p.payment_method : null;
     const account = accounts.find((a) => a.id === p.account_id) ?? null;
     let accountId: string | null = null;
-    if (p.type === "INCOME") accountId = account?.id ?? null;
+    if (p.type === "INCOME" || p.type === "INVESTMENT") accountId = null;
     else if (account && method && defaults[method] !== account.id) accountId = account.id;
     let refundOfId: string | null = null;
     if (p.type === "REFUND") {
@@ -215,13 +232,16 @@ export function cardsFrom(store: Store, proposals: readonly VoiceProposal[], see
       amount: amountInputText(p.amount_paise),
       description: p.description,
       categoryId: p.type === "INCOME" ? null : (category?.id ?? null),
-      paymentMethod: p.type === "INCOME" ? null : (method ?? lastPaymentMethod(store)),
+      paymentMethod: p.type === "INCOME" || p.type === "INVESTMENT" ? null : (method ?? lastPaymentMethod(store)),
       accountId,
       occurredOn: p.occurred_on,
       refundOfId,
       duplicateOf: p.duplicate_of ?? null,
       flags: [...flags],
       confidence: p.confidence,
+      dates: p.dates?.length ? p.dates : null,
+      skipDates: p.skipped_dates ?? [],
+      repeatLabel: p.repeat_label ?? null,
     };
   });
 }
@@ -248,15 +268,32 @@ export function removeCard(store: Store, draftId: string, key: string): void {
 }
 
 /** Why a card can't be saved yet, or null. Same rules as the save functions, checked up front. */
+// (An investment with no investments account is reported when saving.)
 export function cardProblem(card: VoiceCard): string | null {
   if (card.type === "EXPENSE" && !card.categoryId) return "Pick a category";
+  if (card.dates && !cardDays(card).length) return "Every day is left out. Tap a day to add it back, or remove this card.";
   if (card.type === "REFUND" && !card.refundOfId) return "Refunds need the expense they're for. Add this one from that expense.";
   return null;
 }
 
-function saveCard(store: Store, card: VoiceCard, today: string): { ok: true; tx: Transaction } | { ok: false; message: string } {
+/** Saves one entry for `day` (the card's date, or one day of a series). */
+function saveCard(store: Store, card: VoiceCard, today: string, day: string = card.occurredOn): { ok: true; tx: Transaction } | { ok: false; message: string } {
   const problem = cardProblem(card);
   if (problem) return { ok: false, message: problem };
+  card = { ...card, occurredOn: day };
+  if (card.type === "INVESTMENT") {
+    const base = newEntryDraft(store, "investment", today);
+    if (!base.toAccountId) return { ok: false, message: "Add an investments account first (Accounts screen), then approve this." };
+    const result = saveEntry(
+      store,
+      { ...base, amount: card.amount, occurredOn: day, description: card.description, categoryId: card.categoryId ?? base.categoryId },
+      today,
+      undefined,
+      undefined,
+      "VOICE",
+    );
+    return result.ok ? { ok: true, tx: result.transaction } : { ok: false, message: firstError(result.errors) };
+  }
   if (card.type === "EXPENSE") {
     const result = saveExpense(
       store,
@@ -315,11 +352,21 @@ export function approveCards(store: Store, draftId: string, today: string, keys?
       left.push(card);
       continue;
     }
-    const result = saveCard(store, card, today);
-    if (result.ok) saved.push(result.tx);
-    else {
-      problems[card.key] = result.message;
-      left.push(card);
+    // A series saves one entry per day. If a day fails, that day and the rest stay on the card.
+    const days = cardDays(card);
+    let failed: { at: number; message: string } | null = null;
+    for (let i = 0; i < days.length; i++) {
+      const result = saveCard(store, card, today, days[i]);
+      if (result.ok) saved.push(result.tx);
+      else {
+        failed = { at: i, message: result.message };
+        break;
+      }
+    }
+    if (failed) {
+      problems[card.key] = failed.message;
+      const rest = days.slice(failed.at);
+      left.push(card.dates ? { ...card, dates: rest, skipDates: [], occurredOn: rest[0]! } : card);
     }
   }
   setCards(store, draft, left);
@@ -328,7 +375,7 @@ export function approveCards(store: Store, draftId: string, today: string, keys?
 
 /** The total of the cards, for the approve button. */
 export function cardsTotal(cards: readonly VoiceCard[]): string {
-  const paise = cards.reduce((sum, c) => sum + (parseAmountInput(c.amount) ?? 0), 0);
+  const paise = cards.reduce((sum, c) => sum + (parseAmountInput(c.amount) ?? 0) * cardDays(c).length, 0);
   return formatInr(paise);
 }
 

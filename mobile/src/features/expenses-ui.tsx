@@ -412,7 +412,7 @@ export function AccountsScreen() {
 }
 
 function openVoice() {
-  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   router.push("/voice");
 }
 
@@ -445,33 +445,45 @@ function VoiceChip() {
   );
 }
 
-/** The large Add button, bottom center, in the thumb zone. Hold it to add by voice. */
+/**
+ * The bottom actions, centred in the thumb zone: the large Add button and, beside it, a round
+ * mic button for voice notes. Add stays the primary action (filled); voice is the alternative.
+ */
 function AddButton() {
   const { colors } = useTheme();
   return (
     <SafeAreaView edges={["bottom"]} style={styles.fabWrap} pointerEvents="box-none">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Add expense"
-        accessibilityHint="Hold to add by voice"
-        accessibilityActions={[{ name: "longpress", label: "Add by voice" }]}
-        onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && openVoice()}
-        onPress={() => router.push("/add")}
-        onLongPress={openVoice}
-        style={({ pressed }) => [
-          styles.fab,
-          { backgroundColor: colors.primary, transform: [{ scale: pressed ? 0.97 : 1 }] },
-        ]}
-      >
-        <PlusIcon size={iconSize.sm} color={colors.onPrimary} />
-        <Txt variant="label" color={colors.onPrimary} style={styles.fabLabel}>
-          Add expense
-        </Txt>
-      </Pressable>
+      <View style={styles.fabRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add expense"
+          onPress={() => router.push("/add")}
+          style={({ pressed }) => [
+            styles.fab,
+            { backgroundColor: colors.primary, transform: [{ scale: pressed ? 0.97 : 1 }] },
+          ]}
+        >
+          <PlusIcon size={iconSize.sm} color={colors.onPrimary} />
+          <Txt variant="label" color={colors.onPrimary} style={styles.fabLabel}>
+            Add expense
+          </Txt>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add by voice"
+          accessibilityHint="Say what you spent, like 450 on lunch and 200 on auto"
+          onPress={openVoice}
+          style={({ pressed }) => [
+            styles.fabMic,
+            { backgroundColor: colors.surface, borderColor: colors.border, transform: [{ scale: pressed ? 0.94 : 1 }] },
+          ]}
+        >
+          <MicIcon size={iconSize.md} color={colors.primary} />
+        </Pressable>
+      </View>
     </SafeAreaView>
   );
 }
-
 // ---- list ------------------------------------------------------------------------------------
 
 export function TransactionsScreen() {
@@ -1141,6 +1153,16 @@ const styles = StyleSheet.create({
   fabWrap: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", paddingBottom: space.lg },
   fab: { flexDirection: "row", alignItems: "center", gap: space.sm, height: 60, paddingHorizontal: space.xxl, borderRadius: radius.pill, boxShadow: "0 6px 16px rgba(2, 62, 138, 0.28)" },
   fabLabel: { fontSize: 18 },
+  fabRow: { flexDirection: "row", alignItems: "center", gap: space.md },
+  fabMic: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+    boxShadow: "0 6px 16px rgba(2, 62, 138, 0.18)",
+  },
   listHeader: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xl, paddingVertical: space.sm },
   listContent: { paddingHorizontal: space.xl, paddingBottom: space.xxl },
   filters: { gap: space.md, paddingBottom: space.sm },
