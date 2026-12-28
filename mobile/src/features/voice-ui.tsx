@@ -162,7 +162,7 @@ function Capture({ onClose, onSaved }: { onClose: () => void; onSaved: (id: stri
       <SheetFrame title="Add by voice" onClose={onClose}>
         <View style={styles.listen}>
           <Listening />
-          <Txt variant="heading" accessibilityLiveRegion="polite" style={[styles.center, styles.liveText]}>
+          <Txt variant="heading" accessibilityLiveRegion="polite" numberOfLines={5} ellipsizeMode="head" style={[styles.center, styles.liveText]}>
             {text || "Listening…"}
           </Txt>
           {!text ? (
@@ -275,7 +275,7 @@ function DraftView({ id, onClose }: { id: string; onClose: () => void }) {
               ? "Sign in under Backup & sync and Spencer will read it. Voice notes are read on Spencer's server."
               : (draft.error ?? "This takes a few seconds.")}
           </Txt>
-          <Txt muted style={[styles.center, styles.quote]}>
+          <Txt muted numberOfLines={3} ellipsizeMode="tail" style={[styles.center, styles.quote]}>
             “{draft.transcript}”
           </Txt>
         </View>
@@ -326,7 +326,7 @@ function DraftView({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <SheetFrame title={count === 1 ? "1 entry found" : `${count} entries found`} onClose={onClose}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Txt muted style={styles.quote}>
+        <Txt muted numberOfLines={3} ellipsizeMode="tail" style={styles.quote}>
           “{draft.transcript}”
         </Txt>
         {draft.cards.map((card) => (
@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.md, gap: space.sm },
   listen: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl, gap: space.lg },
   liveText: { minHeight: 48 },
-  quote: { fontStyle: "italic" },
+  quote: { fontStyle: "italic", alignSelf: "stretch" },
   micBox: { width: 160, height: 160, alignItems: "center", justifyContent: "center" },
   ring: { position: "absolute", width: 160, height: 160, borderRadius: 80 },
   mic: { width: 96, height: 96, borderRadius: 48, alignItems: "center", justifyContent: "center" },

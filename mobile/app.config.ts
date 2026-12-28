@@ -23,6 +23,7 @@ const config: ExpoConfig = {
     "expo-sqlite",
     "expo-secure-store",
     "expo-sharing",
+    "expo-web-browser",
     [
       "expo-notifications",
       {

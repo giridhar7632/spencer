@@ -1,5 +1,5 @@
 /**
- * Supabase email sign-in and the encrypted session store.
+ * Supabase Google sign-in and the encrypted session store.
  *
  * A Supabase session can be larger than SecureStore reliably holds, so the session is encrypted
  * with AES-GCM (expo-crypto) under a random 256-bit key kept in SecureStore, and only the
@@ -11,7 +11,9 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } from "expo-crypto";
+import * as Linking from "expo-linking";
 import * as SecureStore from "expo-secure-store";
+import * as WebBrowser from "expo-web-browser";
 import { AsyncStorage as KeyValue } from "expo-sqlite/kv-store";
 import { AppState } from "react-native";
 import type { AuthPort } from "./engine";
@@ -100,7 +102,8 @@ export const backend: "supabase" | "server" = process.env.EXPO_PUBLIC_BACKEND ==
 export const supabase: SupabaseClient | null =
   url && publishableKey && (backend === "supabase" || apiUrl)
     ? createClient(url, publishableKey, {
-        auth: { storage: encryptedStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+        // PKCE: the redirect carries a one-time code, never the tokens themselves.
+        auth: { storage: encryptedStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false, flowType: "pkce" },
       })
     : null;
 
@@ -127,16 +130,49 @@ export const authPort: AuthPort = {
   },
 };
 
-export async function sendCode(email: string): Promise<string | null> {
+// ---- Google sign-in -------------------------------------------------------------------------
+// Supabase's Google provider in the system browser (Custom Tabs on Android, an auth session on
+// iOS), with PKCE: Google redirects to Supabase, Supabase redirects back to the app with a
+// one-time code, and the app trades the code for a session. No email codes or passwords.
+
+/** spencer://auth/callback. Add it (or spencer://**) to Supabase's Redirect URLs. */
+export const AUTH_REDIRECT = Linking.createURL("auth/callback");
+
+export const SIGN_IN_CANCELLED = "cancelled";
+const exchanged = new Set<string>();
+
+/**
+ * Finish a sign-in from the redirect's query (`code`, or `error_description`). Called by the
+ * browser flow and by the /auth/callback route, whichever sees the redirect first; a code is
+ * traded only once. Returns a message for the user, or null when signed in.
+ */
+export async function completeSignIn(params: Record<string, unknown>): Promise<string | null> {
   if (!supabase) return "Sign-in isn't set up in this build.";
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  const failure = params.error_description ?? params.error;
+  if (typeof failure === "string") return friendly(failure);
+  const code = params.code;
+  if (typeof code !== "string" || !code) return "Sign-in didn't finish. Try again.";
+  if (exchanged.has(code)) return null;
+  exchanged.add(code);
+  const { error } = await supabase.auth.exchangeCodeForSession(code);
   return error ? friendly(error.message) : null;
 }
 
-export async function verifyCode(email: string, code: string): Promise<string | null> {
+/** Opens Google sign-in. Returns null when signed in, SIGN_IN_CANCELLED, or a message. */
+export async function signInWithGoogle(): Promise<string | null> {
   if (!supabase) return "Sign-in isn't set up in this build.";
-  const { error } = await supabase.auth.verifyOtp({ email, token: code, type: "email" });
-  return error ? friendly(error.message) : null;
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true, queryParams: { prompt: "select_account" } },
+  });
+  if (error || !data.url) return friendly(error?.message ?? "network");
+  const result = await WebBrowser.openAuthSessionAsync(data.url, AUTH_REDIRECT);
+  if (result.type !== "success") {
+    // The /auth/callback route may have finished it already (Android can deliver the redirect there).
+    const { data: now } = await supabase.auth.getSession();
+    return now.session ? null : SIGN_IN_CANCELLED;
+  }
+  return completeSignIn(Linking.parse(result.url).queryParams ?? {});
 }
 
 export async function signOutSession(): Promise<void> {
@@ -151,8 +187,10 @@ export async function currentEmail(): Promise<string | null> {
 }
 
 function friendly(message: string): string {
-  if (/expired|invalid/i.test(message)) return "That code didn't work. Check it, or send a new one.";
-  if (/rate|too many|seconds/i.test(message)) return "Too many tries. Wait a minute, then send a new code.";
   if (/network|fetch/i.test(message)) return "No connection. Try again when you're online.";
-  return message;
+  if (/provider is not enabled|unsupported provider/i.test(message)) return "Google sign-in isn't switched on for this project yet.";
+  if (/access_denied|denied/i.test(message)) return "Google sign-in was cancelled.";
+  if (/rate|too many/i.test(message)) return "Too many tries. Wait a minute and try again.";
+  if (/expired|invalid|verifier/i.test(message)) return "Sign-in expired before it finished. Try again.";
+  return "Sign-in didn't finish. Try again.";
 }

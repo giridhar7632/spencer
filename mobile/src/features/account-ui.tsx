@@ -1,5 +1,5 @@
 /**
- * Settings: Backup & sync (email sign-in with a 6-digit code, sync status, "Needs attention",
+ * Settings: Backup & sync (Google sign-in, sync status, "Needs attention",
  * sign-out), Notifications (local reminders) and Your data (export, works offline; delete).
  * Spencer works fully without an account; signing in only adds the cloud copy.
  */
@@ -19,9 +19,9 @@ import { askForNotifications, notificationsAllowed, syncReminders } from "@/feat
 import { DAILY_TIMES, loadReminderSettings, type ReminderSettings, saveReminderSettings, timeLabel } from "@/features/reminders";
 import { failedOps, pendingCount, retryFailed } from "@/sync/local";
 import { authConfigured, bindAccount, deleteAccount, signOutKeep, signOutRemove, syncNow, useSyncState } from "@/sync/runtime";
-import { sendCode, verifyCode } from "@/sync/session";
-import { Button, Card, FormInput, Gap, IconButton, Picker, SwitchRow, Txt } from "@/ui/components";
-import { ChevronIcon, CloudSyncIcon } from "@/ui/icons";
+import { SIGN_IN_CANCELLED, signInWithGoogle } from "@/sync/session";
+import { Button, Card, Gap, IconButton, Picker, SwitchRow, Txt } from "@/ui/components";
+import { ChevronIcon, CloudSyncIcon, GoogleIcon } from "@/ui/icons";
 import { iconSize, radius, space, useTheme } from "@/ui/theme";
 
 export function AccountScreen() {
@@ -195,43 +195,19 @@ function YourData({ signedIn }: { signedIn: boolean }) {
 
 // ---- signed out ----------------------------------------------------------------------------
 
-const RESEND_SECONDS = 30;
-
 function SignIn() {
   const { colors } = useTheme();
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [wait, setWait] = useState(0);
 
-  useEffect(() => {
-    if (wait <= 0) return;
-    const t = setTimeout(() => setWait((w) => w - 1), 1000);
-    return () => clearTimeout(t);
-  }, [wait]);
-
-  const send = async () => {
-    const address = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return setError("Enter an email like you@example.com");
+  const google = async () => {
     setBusy(true);
-    const problem = await sendCode(address);
-    setBusy(false);
-    if (problem) return setError(problem);
     setError(null);
-    setSentTo(address);
-    setCode("");
-    setWait(RESEND_SECONDS);
-  };
-
-  const verify = async () => {
-    if (!sentTo) return;
-    if (!/^\d{6}$/.test(code)) return setError("Enter the 6-digit code from the email");
-    setBusy(true);
-    const problem = (await verifyCode(sentTo, code)) ?? (await bindAccount());
+    const problem = await signInWithGoogle();
+    // Cancelling the Google screen isn't an error worth a message.
+    const outcome = problem === SIGN_IN_CANCELLED ? null : (problem ?? (await bindAccount()));
     setBusy(false);
-    setError(problem);
+    setError(outcome);
   };
 
   return (
@@ -254,71 +230,25 @@ function SignIn() {
           Sign-in isn&apos;t set up in this build. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
           (plus EXPO_PUBLIC_API_URL when EXPO_PUBLIC_BACKEND=server), then rebuild.
         </Txt>
-      ) : sentTo === null ? (
-        <View style={styles.form}>
-          <Txt variant="label" muted>
-            Email
-          </Txt>
-          <FormInput
-            size="md"
-            value={email}
-            onChangeText={(t) => {
-              setEmail(t);
-              setError(null);
-            }}
-            placeholder="you@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            textContentType="emailAddress"
-            autoCorrect={false}
-            returnKeyType="send"
-            onSubmitEditing={send}
-            error={error}
-            accessibilityLabel="Email"
-          />
-          <Button title={busy ? "Sending…" : "Send code"} onPress={send} disabled={busy} />
-          <Txt variant="caption" muted>
-            We email you a 6-digit code. No password needed.
-          </Txt>
-        </View>
       ) : (
         <View style={styles.form}>
-          <Txt muted>
-            We sent a 6-digit code to <Txt variant="bodyStrong">{sentTo}</Txt>.
-          </Txt>
-          <Txt variant="label" muted>
-            Code
-          </Txt>
-          <FormInput
-            size="md"
-            value={code}
-            onChangeText={(t) => {
-              setCode(t.replace(/\D/g, "").slice(0, 6));
-              setError(null);
-            }}
-            placeholder="123456"
-            keyboardType="number-pad"
-            textContentType="oneTimeCode"
-            autoComplete="one-time-code"
-            maxLength={6}
-            returnKeyType="done"
-            onSubmitEditing={verify}
-            error={error}
-            accessibilityLabel="Code from the email"
+          <Button
+            title={busy ? "Signing in…" : "Continue with Google"}
+            variant="outline"
+            leftIcon={busy ? undefined : <GoogleIcon size={20} />}
+            loading={busy}
+            disabled={busy}
+            onPress={() => void google()}
+            accessibilityHint="Opens Google in the browser to sign in"
           />
-          <Button title={busy ? "Signing in…" : "Sign in"} onPress={verify} disabled={busy} />
-          <View style={styles.row}>
-            <Button title="Use a different email" variant="text" size="sm" fullWidth={false} onPress={() => setSentTo(null)} />
-            <Button
-              title={wait > 0 ? `Send again in ${wait}s` : "Send a new code"}
-              variant="text"
-              size="sm"
-              fullWidth={false}
-              disabled={wait > 0 || busy}
-              onPress={send}
-            />
-          </View>
+          {error ? (
+            <Txt variant="caption" color={colors.danger} accessibilityLiveRegion="assertive">
+              {error}
+            </Txt>
+          ) : null}
+          <Txt variant="caption" muted>
+            Spencer only sees your Google name and email. Your spending never goes to Google.
+          </Txt>
         </View>
       )}
     </>

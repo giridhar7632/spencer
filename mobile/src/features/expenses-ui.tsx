@@ -64,7 +64,7 @@ import {
   showToast,
   Txt,
 } from "@/ui/components";
-import { BinIcon, CalendarIcon, ChevronIcon, CloudSyncIcon, MicIcon, PlusIcon, SearchIcon } from "@/ui/icons";
+import { BinIcon, CalendarIcon, ChevronIcon, GearIcon, MicIcon, PlusIcon, SearchIcon } from "@/ui/icons";
 import { Logo } from "@/ui/logo";
 import { fonts, iconSize, minTouch, radius, space, useTheme } from "@/ui/theme";
 
@@ -273,7 +273,7 @@ function HomeHeader({ spentPaise, month }: { spentPaise: number; month: string }
   );
 }
 
-/** Backup & sync. A red dot when changes need attention or the sign-in expired. */
+/** Settings (backup & sync, notifications, your data). A red dot when sync needs attention. */
 function SyncButton() {
   const sync = useSyncState();
   const failed = useLive(() => failedOps(store).length, ["outbox"]);
@@ -285,7 +285,7 @@ function SyncButton() {
       onPress={() => router.push("/account")}
       style={({ pressed }) => [styles.heroButton, { opacity: pressed ? 0.7 : 1 }]}
     >
-      <CloudSyncIcon size={iconSize.sm} color="#FFFFFF" />
+      <GearIcon size={iconSize.sm} color="#FFFFFF" />
       {alert ? <View style={styles.alertDot} /> : null}
     </Pressable>
   );
