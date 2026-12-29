@@ -5,7 +5,7 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { store } from "@/db/client";
 import { useLive } from "@/db/live";
@@ -26,7 +26,7 @@ import {
   type RuleType,
   saveRule,
 } from "@/features/recurring";
-import { AmountField, Button, FormInput, Gap, IconButton, Picker, Segmented, showToast, SwitchRow, Txt } from "@/ui/components";
+import { AmountField, Button, FormInput, Gap, IconButton, Picker, Segmented, showDialog, showToast, SwitchRow, Txt } from "@/ui/components";
 import { BellIcon, BinIcon, ChevronIcon, PlusIcon } from "@/ui/icons";
 import { iconSize, minTouch, radius, space, useTheme } from "@/ui/theme";
 
@@ -225,10 +225,10 @@ export function RuleEditorScreen({ id }: { id?: string }) {
 
   const remove = () => {
     if (!existing) return;
-    Alert.alert(`Stop “${existing.description}”?`, "Entries it already added stay. It won't add new ones.", [
-      { text: "Cancel", style: "cancel" },
+    showDialog(`Stop “${existing.description}”?`, "Entries it already added stay. It won't add new ones.", [
+      { label: "Cancel", style: "cancel" },
       {
-        text: "Delete",
+        label: "Delete",
         style: "destructive",
         onPress: () => {
           deleteRule(store, existing.id);

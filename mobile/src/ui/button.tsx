@@ -3,9 +3,10 @@
  * classes replaced by StyleSheet and theme tokens; `className` props dropped).
  */
 import * as Haptics from "expo-haptics";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
+  Animated,
+  Easing,
   type Insets,
   Pressable,
   type StyleProp,
@@ -124,7 +125,7 @@ export default function Button({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={look.fg} size="small" />
+        <Spinner color={look.fg} size={18} />
       ) : (
         <>
           {leftIcon}
@@ -143,3 +144,34 @@ const styles = StyleSheet.create({
   base: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   text: { fontFamily: fonts.bodyBold },
 });
+
+
+/** A small ring that turns, drawn the same way on every platform (instead of ActivityIndicator). */
+export function Spinner({ color, size = 20, label = "Loading" }: { color?: string; size?: number; label?: string }) {
+  const { colors } = useTheme();
+  const [turn] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(turn, { toValue: 1, duration: 800, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [turn]);
+  const ink = color ?? colors.primary;
+  const border = Math.max(2, Math.round(size / 9));
+  return (
+    <Animated.View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: border,
+        borderColor: ink,
+        borderTopColor: "transparent",
+        opacity: 0.9,
+        transform: [{ rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }],
+      }}
+    />
+  );
+}

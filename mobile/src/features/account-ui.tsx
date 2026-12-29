@@ -7,7 +7,7 @@ import { File as FsFile, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
-import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AppState, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { OutboxOp } from "@/db/schema";
 import { store } from "@/db/client";
@@ -20,7 +20,7 @@ import { DAILY_TIMES, loadReminderSettings, type ReminderSettings, saveReminderS
 import { failedOps, pendingCount, retryFailed } from "@/sync/local";
 import { authConfigured, bindAccount, deleteAccount, signOutKeep, signOutRemove, syncNow, useSyncState } from "@/sync/runtime";
 import { SIGN_IN_CANCELLED, signInWithGoogle } from "@/sync/session";
-import { Button, Card, Gap, IconButton, Picker, SwitchRow, Txt } from "@/ui/components";
+import { Button, Card, Gap, IconButton, Picker, showDialog, SwitchRow, Txt } from "@/ui/components";
 import { ChevronIcon, CloudSyncIcon, GoogleIcon } from "@/ui/icons";
 import { iconSize, radius, space, useTheme } from "@/ui/theme";
 
@@ -133,29 +133,29 @@ function YourData({ signedIn }: { signedIn: boolean }) {
       file.create();
       await file.write(exportZip(store));
       if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert("Couldn't share", "This phone has no app to share the file with.");
+        showDialog("Couldn't share", "This phone has no app to share the file with.");
         return;
       }
       await Sharing.shareAsync(file.uri, { mimeType: "application/zip", UTI: "public.zip-archive", dialogTitle: "Export your data" });
     } catch {
-      Alert.alert("Couldn't export", "Something went wrong making the file. Try again.");
+      showDialog("Couldn't export", "Something went wrong making the file. Try again.");
     } finally {
       setBusy(false);
     }
   };
 
   const confirmDelete = () => {
-    Alert.alert(
+    showDialog(
       "Delete your account?",
       "This permanently deletes your Spencer account, everything backed up in it, and the data on this phone. It can't be undone. Export your data first if you want a copy.",
       [
-        { text: "Cancel", style: "cancel" },
+        { label: "Cancel", style: "cancel" },
         {
-          text: "Delete account",
+          label: "Delete account",
           style: "destructive",
           onPress: async () => {
             const problem = await deleteAccount();
-            if (problem) Alert.alert("Account not deleted", problem);
+            if (problem) showDialog("Account not deleted", problem);
             else router.replace("/onboarding");
           },
         },
@@ -287,11 +287,11 @@ function SignedIn() {
   })();
 
   const signOut = () => {
-    Alert.alert("Sign out", "Your data is backed up in your account. What should happen to the copy on this phone?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Keep data on this phone", onPress: () => void signOutKeep() },
+    showDialog("Sign out", "Your data is backed up in your account. What should happen to the copy on this phone?", [
+      { label: "Cancel", style: "cancel" },
+      { label: "Keep data on this phone", onPress: () => void signOutKeep() },
       {
-        text: "Remove data from this phone",
+        label: "Remove data from this phone",
         style: "destructive",
         onPress: () => {
           const unsynced = pendingCount(store) + failedOps(store).length;
@@ -300,12 +300,12 @@ function SignedIn() {
             router.replace("/onboarding");
           };
           if (!unsynced) return void remove();
-          Alert.alert(
+          showDialog(
             "Some changes aren't backed up",
             `${unsynced} ${unsynced === 1 ? "change hasn't" : "changes haven't"} reached your account yet and will be lost.`,
             [
-              { text: "Cancel", style: "cancel" },
-              { text: "Discard and remove", style: "destructive", onPress: () => void remove() },
+              { label: "Cancel", style: "cancel" },
+              { label: "Discard and remove", style: "destructive", onPress: () => void remove() },
             ],
           );
         },

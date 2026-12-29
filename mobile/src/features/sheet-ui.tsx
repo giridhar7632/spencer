@@ -3,7 +3,8 @@
  * the sheet frame with its title menu, field labels, inline errors and transaction-type tiles.
  */
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import type { Transaction } from "@/db/schema";
@@ -59,7 +60,9 @@ export function SheetFrame({
       edges={Platform.OS === "ios" ? ["bottom"] : ["top", "bottom"]}
       style={[styles.fill, { backgroundColor: colors.background }]}
     >
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      {/* The same on both platforms: the sheet shrinks above the keyboard (Android is edge-to-edge,
+          so the window no longer resizes for it). */}
+      <KeyboardAvoidingView style={styles.fill} behavior="padding">
         <View style={styles.sheetHeader}>
           <IconButton label="Close" onPress={onClose} icon={<CancelIcon size={iconSize.sm} color={colors.text} />} />
           <View style={styles.sheetTitleBox}>

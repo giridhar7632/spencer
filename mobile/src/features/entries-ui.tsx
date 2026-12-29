@@ -6,10 +6,11 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useMemo, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { store } from "@/db/client";
 import { localDate } from "@/domain/dates";
-import { formatInr, formatTypedAmount, pressKey } from "@/domain/money";
+import { formatInr, pressKey } from "@/domain/money";
 import {
   defaultDescription,
   deleteTransaction,
@@ -24,10 +25,10 @@ import {
   saveEntry,
   type TransferPreset,
 } from "@/features/entries";
-import { DateField, Keypad, QuickAddScreen } from "@/features/expenses-ui";
+import { AmountDisplay, DateField, Keypad, QuickAddScreen } from "@/features/expenses-ui";
 import { ErrorText, Label, SheetFrame, TYPE_LOOK, TypeTile } from "@/features/sheet-ui";
 import { restoreExpense, undoAdd } from "@/features/expenses";
-import { BottomSheet, Button, FormInput, IconButton, OptionList, Picker, showToast, Txt, useKeyboardVisible } from "@/ui/components";
+import { BottomSheet, Button, FormInput, IconButton, OptionList, Picker, showDialog, showToast, Txt, useKeyboardVisible } from "@/ui/components";
 import { BinIcon, ChevronIcon } from "@/ui/icons";
 import { iconSize, minTouch, radius, space, useTheme } from "@/ui/theme";
 
@@ -79,7 +80,8 @@ export function EntryScreen({
         })(),
   );
   const [errors, setErrors] = useState<EntryErrors>({});
-  const typing = useKeyboardVisible(); // the number pad steps aside while the text keyboard is up
+  const typing = useKeyboardVisible();
+  const [footer, setFooter] = useState(0); // the number pad steps aside while the text keyboard is up
   const [more, setMore] = useState(() => Boolean(draft.description || draft.notes));
   const accounts = useMemo(() => store.accounts().filter((a) => !a.isArchived || a.id === draft.fromAccountId || a.id === draft.toAccountId), [draft.fromAccountId, draft.toAccountId]);
   const sources = useMemo(() => store.incomeSources().filter((s) => s.isActive), []);
@@ -116,7 +118,7 @@ export function EntryScreen({
     const result = saveEntry(store, draft, today, id, preset);
     if (!result.ok) {
       setErrors(result.errors);
-      if (result.errors.description || result.errors.notes) setMore(true);
+      if (result.errors.notes) setMore(true);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
       return;
     }
@@ -129,17 +131,17 @@ export function EntryScreen({
 
   const remove = () => {
     if (!existing) return;
-    Alert.alert(`Delete this ${NOUN[kind].toLowerCase()}?`, `${existing.description}, ${formatInr(existing.amountPaise)}`, [
-      { text: "Cancel", style: "cancel" },
+    showDialog(`Delete this ${NOUN[kind].toLowerCase()}?`, `${existing.description}, ${formatInr(existing.amountPaise)}`, [
+      { label: "Cancel", style: "cancel" },
       {
-        text: "Delete",
+        label: "Delete",
         style: "destructive",
         onPress: () => {
           const snapshot = store.transaction(existing.id)!;
           try {
             deleteTransaction(store, existing.id);
           } catch (error) {
-            if (error instanceof HasRefundsError) return Alert.alert("Can't delete yet", error.message);
+            if (error instanceof HasRefundsError) return showDialog("Can't delete yet", error.message);
             throw error;
           }
           close();
@@ -174,14 +176,31 @@ export function EntryScreen({
       onClose={close}
       action={existing ? <IconButton label={`Delete ${NOUN[kind].toLowerCase()}`} onPress={remove} icon={<BinIcon size={iconSize.sm} color={colors.danger} />} /> : undefined}
     >
-      <View style={styles.amountBox} accessible accessibilityLabel={`Amount ${formatTypedAmount(draft.amount)}`} accessibilityLiveRegion="polite">
-        <Txt variant="display" numeric numberOfLines={1} adjustsFontSizeToFit color={draft.amount ? colors.heading : colors.textMuted} style={styles.amount}>
-          {formatTypedAmount(draft.amount)}
-        </Txt>
-        {errors.amount ? <ErrorText text={errors.amount} /> : null}
-      </View>
+      <AmountDisplay amount={draft.amount} typing={typing} error={errors.amount} />
 
-      <ScrollView style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+        // Keep the field being typed in above the Save button, which rides on the keyboard.
+        bottomOffset={footer + space.md}
+      >
+        <View style={styles.block}>
+          <Label text="Name" />
+          <FormInput
+            size="md"
+            value={draft.description}
+            onChangeText={(text) => update({ description: text }, ["description"])}
+            placeholder={defaultDescription(store, draft, preset)}
+            error={errors.description}
+            maxLength={200}
+            autoCapitalize="sentences"
+            returnKeyType="done"
+            submitBehavior="blurAndSubmit"
+            accessibilityLabel="Name"
+            accessibilityHint="Optional. Leave empty to use the suggestion."
+          />
+        </View>
         {kind === "refund" ? (
           <View style={[styles.note, { backgroundColor: colors.surfaceMuted }]}>
             {original ? (
@@ -250,7 +269,7 @@ export function EntryScreen({
           accessibilityRole="button"
           accessibilityState={{ expanded: more }}
           accessibilityLabel="More options"
-          accessibilityHint="Name and notes"
+          accessibilityHint="Notes"
           onPress={() => setMore((m) => !m)}
           style={styles.moreRow}
         >
@@ -258,25 +277,12 @@ export function EntryScreen({
             More
           </Txt>
           <Txt variant="caption" muted style={styles.fill} numberOfLines={1}>
-            Name, notes
+            Notes
           </Txt>
           <ChevronIcon direction={more ? "up" : "down"} size={iconSize.sm} color={colors.textMuted} />
         </Pressable>
         {more ? (
           <View style={styles.block}>
-            <Label text="Name" />
-            <FormInput
-              size="md"
-              value={draft.description}
-              onChangeText={(text) => update({ description: text }, ["description"])}
-              placeholder={defaultDescription(store, draft, preset)}
-              error={errors.description}
-              maxLength={200}
-              returnKeyType="done"
-              submitBehavior="blurAndSubmit"
-              accessibilityLabel="Name"
-              accessibilityHint="Optional. Leave empty to use the suggestion."
-            />
             <Label text="Notes" />
             <FormInput
               size="md"
@@ -289,9 +295,9 @@ export function EntryScreen({
             />
           </View>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
-      <View style={styles.keypadArea}>
+      <View style={styles.keypadArea} onLayout={(e) => setFooter(e.nativeEvent.layout.height)}>
         {typing ? null : <Keypad
           onPress={(key) => {
             const amount = pressKey(draft.amount, key);

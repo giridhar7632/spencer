@@ -7,7 +7,7 @@
  */
 import { router, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { ActivityIndicator, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Line as SvgLine, Path } from "react-native-svg";
 import { store } from "@/db/client";
@@ -39,7 +39,7 @@ import {
   trends,
 } from "@/features/analytics";
 import { serverReport } from "@/sync/runtime";
-import { Button, IconBadge, IconButton, Txt } from "@/ui/components";
+import { Button, IconBadge, IconButton, Spinner, Txt } from "@/ui/components";
 import { ChevronIcon, SparklesIcon, TrendDownIcon, TrendUpIcon } from "@/ui/icons";
 import { fonts, iconSize, radius, space, useTheme } from "@/ui/theme";
 
@@ -134,7 +134,7 @@ export function InsightsScreen() {
             <Section title="Credit card">
               <Line label="Spent on card" value={formatInr(cards.spending_paise)} />
               <Line label="Bills paid" value={formatInr(cards.bill_payments_paise)} />
-              <Line label="Due at month end" value={formatInr(cards.outstanding_paise)} strong />
+              <Line label="Owed at month end" value={formatInr(cards.outstanding_paise)} strong />
             </Section>
             <Txt variant="caption" muted style={styles.footnote}>
               Card bills and cash withdrawals move money between your own accounts, so they never count as spending.
@@ -373,7 +373,7 @@ export function ReportScreen() {
   const empty = useLive(() => isEmptyMonth(store, month), TABLES);
   return (
     <SafeAreaView edges={["top", "bottom"]} style={[styles.fill, { backgroundColor: colors.surfaceMuted }]}>
-      <Header title={report.title} right={checking ? <ActivityIndicator color={colors.textMuted} accessibilityLabel="Checking with the server" /> : null} />
+      <Header title={report.title} right={checking ? <Spinner color={colors.textMuted} size={18} label="Checking with the server" /> : null} />
       <ScrollView contentContainerStyle={styles.content}>
         {empty ? (
           <View style={[styles.card, styles.empty, { backgroundColor: colors.surface }]}>
@@ -452,7 +452,7 @@ function ReportBody({ report, before, summary }: { report: MonthlyReport; before
         <Line label="Cash withdrawn" value={formatInr(report.cash.withdrawals_paise)} />
         <Line label="Spent in cash" value={formatInr(report.cash.spending_paise)} />
         <Line label="Spent on card" value={formatInr(report.credit_cards.spending_paise)} />
-        <Line label="Card due at month end" value={formatInr(report.credit_cards.outstanding_paise)} strong />
+        <Line label="Card owed at month end" value={formatInr(report.credit_cards.outstanding_paise)} strong />
       </Section>
     </>
   );

@@ -7,13 +7,14 @@ import { router, useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useMemo, useState } from "react";
 import {
-  Alert,
+  Keyboard,
   Pressable,
   ScrollView,
   SectionList,
   StyleSheet,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, G, LinearGradient, Mask, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import { store } from "@/db/client";
@@ -50,20 +51,7 @@ import {
 } from "@/features/expenses";
 import { restartOnboarding } from "@/features/onboarding-logic";
 import { draftCounts, openDrafts } from "@/features/voice";
-import {
-  Button,
-  CalendarSheet,
-  FilterChip,
-  FormInput,
-  Gap,
-  useKeyboardVisible,
-  IconBadge,
-  IconButton,
-  Picker,
-  Segmented,
-  showToast,
-  Txt,
-} from "@/ui/components";
+import { Button, CalendarSheet, FilterChip, FormInput, Gap, IconBadge, IconButton, Picker, Segmented, showDialog, showToast, Txt, useKeyboardVisible } from "@/ui/components";
 import { BinIcon, CalendarIcon, ChevronIcon, GearIcon, MicIcon, PlusIcon, SearchIcon } from "@/ui/icons";
 import { Logo } from "@/ui/logo";
 import { fonts, iconSize, minTouch, radius, space, useTheme } from "@/ui/theme";
@@ -313,9 +301,9 @@ function BalanceCard({ balances }: { balances: MethodBalance[] }) {
                     : null;
             return (
               <View key={method} style={[styles.balance, i > 0 && [styles.balanceDivider, { borderLeftColor: colors.border }]]}>
-                <View accessible accessibilityLabel={`${label}, ${account.name}: ${value}${owed ? " due" : ""}`}>
+                <View accessible accessibilityLabel={`${label}, ${account.name}: ${value}${owed ? " owed" : ""}`}>
                   <Txt variant="caption" muted numberOfLines={1}>
-                    {owed ? `${label} due` : label}
+                    {owed ? `${label} owed` : label}
                   </Txt>
                   <Txt variant="heading" numeric numberOfLines={1} adjustsFontSizeToFit>
                     {value}
@@ -393,7 +381,7 @@ export function AccountsScreen() {
                 </Txt>
                 {owed ? (
                   <Txt variant="caption" muted>
-                    due
+                    owed
                   </Txt>
                 ) : null}
               </View>
@@ -718,6 +706,7 @@ export function QuickAddScreen({
   const [errors, setErrors] = useState<ExpenseErrors>({});
   // While the text keyboard is up the number pad steps aside, so the form keeps its room.
   const typing = useKeyboardVisible();
+  const [footer, setFooter] = useState(0);
   const [more, setMore] = useState(() => Boolean(draft.accountId || draft.notes || draft.tripId));
   const categories = useMemo(() => categoryOptions(store, existing?.categoryId), [existing]);
   const recentIds = useMemo(() => new Set(recentCategoryIds(store).slice(0, 4)), []);
@@ -782,17 +771,17 @@ export function QuickAddScreen({
 
   const remove = () => {
     if (!existing) return;
-    Alert.alert("Delete this expense?", `${existing.description}, ${formatInr(existing.amountPaise)}`, [
-      { text: "Cancel", style: "cancel" },
+    showDialog("Delete this expense?", `${existing.description}, ${formatInr(existing.amountPaise)}`, [
+      { label: "Cancel", style: "cancel" },
       {
-        text: "Delete",
+        label: "Delete",
         style: "destructive",
         onPress: () => {
           const snapshot = store.transaction(existing.id)!;
           try {
             deleteExpense(store, existing.id);
           } catch (error) {
-            if (error instanceof HasRefundsError) return Alert.alert("Can't delete yet", error.message);
+            if (error instanceof HasRefundsError) return showDialog("Can't delete yet", error.message);
             throw error;
           }
           close();
@@ -814,21 +803,15 @@ export function QuickAddScreen({
         ) : undefined
       }
     >
-      <View style={styles.amountBox} accessible accessibilityLabel={`Amount ${formatTypedAmount(draft.amount)}`} accessibilityLiveRegion="polite">
-        <Txt
-          variant="display"
-          numeric
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          color={draft.amount ? colors.heading : colors.textMuted}
-          style={styles.amount}
-        >
-          {formatTypedAmount(draft.amount)}
-        </Txt>
-        {errors.amount ? <ErrorText text={errors.amount} /> : null}
-      </View>
+      <AmountDisplay amount={draft.amount} typing={typing} error={errors.amount} />
 
-      <ScrollView style={styles.fill} contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.sheetBody}
+        keyboardShouldPersistTaps="handled"
+        // Keep the field being typed in above the Save button, which rides on the keyboard.
+        bottomOffset={footer + space.md}
+      >
         <View style={styles.block}>
           <Label text="Name" />
           <FormInput
@@ -938,9 +921,9 @@ export function QuickAddScreen({
         {existing && existing.type === "EXPENSE" ? (
           <RefundLink expenseId={existing.id} onOpen={() => router.replace({ pathname: "/entry", params: { kind: "refund", refundOf: existing.id } })} />
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
-      <View style={styles.keypadArea}>
+      <View style={styles.keypadArea} onLayout={(e) => setFooter(e.nativeEvent.layout.height)}>
         {typing ? null : <Keypad
           onPress={(key) => {
             const amount = pressKey(draft.amount, key);
@@ -1019,6 +1002,34 @@ function RefundLink({ expenseId, onOpen }: { expenseId: string; onOpen: () => vo
       </View>
       {remaining > 0 ? <Button title="Add refund" variant="secondary" size="sm" fullWidth={false} onPress={onOpen} /> : null}
     </View>
+  );
+}
+
+/**
+ * The big amount at the top of an entry sheet. The number pad types into it; while the text
+ * keyboard is up for another field, tapping the amount closes that keyboard and the pad comes back.
+ */
+export function AmountDisplay({ amount, typing, error }: { amount: string; typing: boolean; error?: string }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole={typing ? "button" : undefined}
+      accessibilityLabel={`Amount ${formatTypedAmount(amount)}`}
+      accessibilityHint={typing ? "Closes the keyboard and shows the number pad" : undefined}
+      accessibilityLiveRegion="polite"
+      onPress={typing ? () => Keyboard.dismiss() : undefined}
+      style={styles.amountBox}
+    >
+      <Txt variant="display" numeric numberOfLines={1} adjustsFontSizeToFit color={amount ? colors.heading : colors.textMuted} style={styles.amount}>
+        {formatTypedAmount(amount)}
+      </Txt>
+      {error ? <ErrorText text={error} /> : null}
+      {typing ? (
+        <Txt variant="caption" color={colors.accent}>
+          Tap to change the amount
+        </Txt>
+      ) : null}
+    </Pressable>
   );
 }
 

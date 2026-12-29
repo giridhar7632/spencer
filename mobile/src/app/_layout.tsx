@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { AppState, StyleSheet, View } from "react-native";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { db, store } from "@/db/client";
@@ -11,7 +12,7 @@ import { startReminders, useNotificationTaps } from "@/features/notifications";
 import { materialize } from "@/features/recurring";
 import migrations from "@/db/migrations/migrations";
 import { startSync } from "@/sync/runtime";
-import { ToastHost, Txt } from "@/ui/components";
+import { DialogHost, ToastHost, Txt } from "@/ui/components";
 import { space, useTheme } from "@/ui/theme";
 
 /** Migrates the local database before any screen reads it. */
@@ -33,6 +34,7 @@ export default function RootLayout() {
   }, [success]);
   return (
     <SafeAreaProvider>
+      <KeyboardProvider>
       <StatusBar style={dark ? "light" : "dark"} />
       {error ? (
         <View style={[styles.center, { backgroundColor: colors.background }]}>
@@ -50,10 +52,12 @@ export default function RootLayout() {
             <Stack.Screen name="voice" options={{ presentation: "modal" }} />
           </Stack>
           <ToastHost />
+          <DialogHost />
         </>
       ) : (
         <View style={[styles.center, { backgroundColor: colors.background }]} />
       )}
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

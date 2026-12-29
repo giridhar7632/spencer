@@ -8,9 +8,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
+  Easing,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,12 +23,14 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { CATEGORY_INK } from "@/domain/seed";
 
+import { KeyboardAvoidingView, KeyboardEvents } from "react-native-keyboard-controller";
+import Button from "./button";
 import FormInput, { type FormInputProps } from "./form-input";
 import { CategoryIcon, TickIcon } from "./icons";
 import { CustomSwitch } from "./switch";
 import { cardShadow, fonts, iconSize, minTouch, motion, radius, space, type, useTheme } from "./theme";
 
-export { default as Button } from "./button";
+export { default as Button, Spinner } from "./button";
 export { default as FormInput } from "./form-input";
 export { BottomSheet, CalendarSheet, CustomActionSheetPicker as Picker, OptionList } from "./picker";
 export { CustomSwitch as Switch } from "./switch";
@@ -82,7 +83,7 @@ export function Screen({
   const { colors } = useTheme();
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]} edges={["top", "bottom"]}>
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={styles.fill} behavior="padding">
         {header}
         {scroll ? (
           <ScrollView
@@ -413,10 +414,10 @@ export function FilterChip({ label, selected, onPress, icon }: { label: string; 
 export function useKeyboardVisible(): boolean {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    const show = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hide = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const a = Keyboard.addListener(show, () => setVisible(true));
-    const b = Keyboard.addListener(hide, () => setVisible(false));
+    // "Will" events on both platforms (keyboard-controller adds them on Android), so the number
+    // pad steps aside as the keyboard starts to rise instead of after it has covered the pad.
+    const a = KeyboardEvents.addListener("keyboardWillShow", () => setVisible(true));
+    const b = KeyboardEvents.addListener("keyboardWillHide", () => setVisible(false));
     return () => {
       a.remove();
       b.remove();
@@ -493,6 +494,95 @@ export function ToastHost() {
   );
 }
 
+// ---- dialog ------------------------------------------------------------------------------------
+
+export interface DialogAction {
+  label: string;
+  /** "cancel" closes and sits on the left; "destructive" is red. */
+  style?: "default" | "cancel" | "destructive";
+  onPress?: () => void;
+}
+
+interface DialogMessage {
+  id: number;
+  title: string;
+  message?: string;
+  actions: DialogAction[];
+}
+
+let dialogListener: ((dialog: DialogMessage | null) => void) | null = null;
+let dialogId = 0;
+
+/**
+ * A themed confirmation, the same on iOS and Android (instead of the system Alert). With no
+ * actions it shows a single OK. Back (Android) and tapping outside count as Cancel.
+ */
+export function showDialog(title: string, message?: string, actions: DialogAction[] = [{ label: "OK" }]): void {
+  dialogListener?.({ id: ++dialogId, title, message, actions });
+}
+
+/** Mounted once in the root layout, next to ToastHost. */
+export function DialogHost() {
+  const { colors, dark } = useTheme();
+  const [dialog, setDialog] = useState<DialogMessage | null>(null);
+  const [progress] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    dialogListener = setDialog;
+    return () => {
+      dialogListener = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!dialog) return;
+    progress.setValue(0);
+    Animated.timing(progress, { toValue: 1, duration: motion.base, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [dialog, progress]);
+  const finish = (action?: DialogAction) => {
+    Animated.timing(progress, { toValue: 0, duration: motion.fast, useNativeDriver: true }).start(() => {
+      setDialog((current) => (current?.id === dialog?.id ? null : current));
+      action?.onPress?.();
+    });
+  };
+  if (!dialog) return null;
+  const cancel = dialog.actions.find((a) => a.style === "cancel");
+  const ordered = [...dialog.actions.filter((a) => a.style === "cancel"), ...dialog.actions.filter((a) => a.style !== "cancel")];
+  const stacked = ordered.length > 2;
+  return (
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={() => finish(cancel)}>
+      <Animated.View style={[styles.dialogScrim, { opacity: progress }]}>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close" onPress={() => finish(cancel)} />
+        <Animated.View
+          accessibilityViewIsModal
+          accessibilityRole="alert"
+          style={[
+            styles.dialog,
+            { backgroundColor: dark ? colors.surfaceMuted : colors.surface },
+            { opacity: progress, transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] },
+          ]}
+        >
+          <Txt variant="heading" accessibilityRole="header">
+            {dialog.title}
+          </Txt>
+          {dialog.message ? <Txt muted>{dialog.message}</Txt> : null}
+          <View style={[styles.dialogActions, stacked && styles.dialogActionsStacked]}>
+            {ordered.map((a) => (
+              <Button
+                key={a.label}
+                title={a.label}
+                size="md"
+                fullWidth={stacked}
+                variant={a.style === "destructive" ? "danger" : a.style === "cancel" ? "ghost" : "primary"}
+                onPress={() => finish(a)}
+                style={stacked ? undefined : styles.dialogButton}
+              />
+            ))}
+          </View>
+        </Animated.View>
+      </Animated.View>
+    </Modal>
+  );
+}
+
 /** A label/value line inside a card, with an optional leading element. */
 export function Row({ label, value, left, divider }: { label: string; value?: string; left?: ReactNode; divider?: boolean }) {
   const { colors } = useTheme();
@@ -512,6 +602,11 @@ export function Row({ label, value, left, divider }: { label: string; value?: st
 }
 
 const styles = StyleSheet.create({
+  dialogScrim: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl, backgroundColor: "rgba(3, 4, 94, 0.45)" },
+  dialog: { width: "100%", maxWidth: 400, gap: space.md, padding: space.xl, borderRadius: radius.xl, borderCurve: "continuous" },
+  dialogActions: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm, marginTop: space.sm },
+  dialogActionsStacked: { flexDirection: "column-reverse", alignItems: "stretch" },
+  dialogButton: { minWidth: 96 },
   fill: { flex: 1 },
   content: { paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.xxl },
   footer: { paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.md, gap: space.sm },

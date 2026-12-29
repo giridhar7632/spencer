@@ -6,9 +6,10 @@
  */
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { bindAccount } from "@/sync/runtime";
 import { completeSignIn } from "@/sync/session";
+import { Spinner } from "@/ui/components";
 import { useTheme } from "@/ui/theme";
 
 export default function AuthCallback() {
@@ -25,7 +26,7 @@ export default function AuthCallback() {
   }, []);
   return (
     <View style={[styles.center, { backgroundColor: colors.background }]}>
-      <ActivityIndicator color={colors.primary} accessibilityLabel="Signing in" />
+      <Spinner size={28} label="Signing in" />
     </View>
   );
 }
